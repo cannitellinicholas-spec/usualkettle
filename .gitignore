@@ -1,0 +1,16 @@
+build/
+build-*/
+research/
+patches/w4_stage/
+artifacts/
+__pycache__/
+*.pyc
+*.o
+*.a
+*.so
+*.dylib
+*.gguf
+*.bin
+*.log
+.DS_Store
+configs/local-*.toml

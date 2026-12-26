@@ -1,0 +1,174 @@
+# UsualKettle (`TrueLine`) — Verified Empirical Benchmarks & Falsification Log
+
+Every measurement in this document was collected on physical Intel 10th–13th Gen DDR4 hardware under **TrueLine anti-cheat invariants**:
+
+1. **Post-SRAM Working Sets (`>= 2×` Total On-Die L2+L3):** All STREAM and DRAM-cold 128-expert MoE ring benchmarks allocate buffers strictly exceeding `2×` total on-die L2+L3 SRAM (`68.00 MiB` on `i9-13900KF`; `22.50 MiB` on `i9-10900` / `i9-10910`) with sequential `(s*6 + e) mod 128` expert rotation (**`0%` L2/L3 weight cache reuse**).
+2. **Continuous Matched-Window SSE Overlap:** Dual-bus GPU (`:18081`) + CPU (`:18082`) numbers are measured under continuous matched-window Server-Sent Events streaming. GPU (`:18081`, 30B MoE chunks/s) and CPU (`:18082`, 7B token/chunk rate) are reported **on separate axes** so unlike units are never silently conflated.
+3. **Strict Hardware Safety Gates:** Zero package thermal throttle events, **untouched Intel RAPL PL1/PL2 power limits**, zero `MSR 0x1A4` writes (kernel lockdown safe), BIOS auto fan control (`pwm3_enable=2`), and continuous unprivileged thermal monitoring (`coretemp`, `dell_smm`, macOS `AppleSMC`).
+4. **Honest Falsification Policy:** Microarchitectural hypotheses that regress live silicon (such as scalar `KQ2_128S` without rotation at `2.6138 BPW`, software `PREFETCHNTA` under BIOS-locked `MSR 0x1A4 = 0`, E-core coexistence sweet spots, and compute-bound AVX2 E8 decode on Comet Lake) are recorded verbatim.
+
+---
+
+## 1. Live End-to-End Dual-Bus SSE Coexistence Matrix (Host A: `i9-13900KF` DDR4-3200)
+
+- **Host A:** `Intel Core i9-13900KF` (`8P + 16E`, `32T`, `68.00 MiB` L2+L3 SRAM), `32 GiB` Dual-Channel DDR4-3200 (`read=37.92` / `nt_triad=38.03` / `triad=37.13 GB/s`), Linux `performance` governor, `thp_mode=madvise`, `MSR 0x1A4 = 0` locked.
+- **Slot G (`:18081`, Primary GPU):** NVIDIA RTX 3090 Ti 24 GB (`30B MoE INT4 Q4_K` + `dflash2` speculative drafter), host dispatch thread isolated on P-core 7 (`CPUs [14, 15]`), `IRQ 155 -> 14`, **Solo GPU baseline = `85.75–86.25 chunks/s`**. *(Note: CPU sampling active — `--backend-sampling` not yet enabled on `:18081`.)*
+- **Slot C (`:18082`, CPU Sidecar):** Worst-case bandwidth-saturating **Dense 7B** (`Qwen2.5-7B-Instruct`), `poll 0`, `nice 10`.
+
+| Arm / Configuration | Effective BPW | Solo GPU (`:18081`) | Conc GPU (`:18081`, `%` vs own solo) | Solo CPU (`:18082`) | Conc CPU (`:18082`) | Raw Sum (`G+C`, ref only) | Notes |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `R1` `Q4_K_M`, `4P`, Gate OFF | `~4.85` | `86.25` | `82.08` (`-4.83%`) | `7.75` | `7.75` (`+0.00%`) | `89.83` | `Q6_K` (`~28.6%` bytes) un-repacked |
+| `S3` `Q4_K_M`, `3P`, Gate ON | `~4.85` | `85.75` | `82.75` (`-3.50%`) | `6.42` | `6.17` (`-3.90%`) | `88.92` | Baseline drift note: `85.75` vs `86.25` |
+| `W4-S5` `Q4_K_M` + `kettle-sam` + `B=2,3` | `~4.85` | `86.25` | `82.00` (`-4.93%`) | `8.42` | `8.50` (`+0.99%`) | `90.50` | Gate OFF |
+| `W5-Q6K` `Q4_K_M` + `Q6_K_8x8` + `kettle-sam` | `~4.85` | `86.17` | `82.25` (`-4.55%`) | `8.42` | `8.42` (`+0.00%`) | `90.67` | `118/118 MUL_MAT` pass, `1.07–1.23 TFLOPS` |
+| `W4-2` `KQ3S_64` + `kettle-sam`, `4P`, Gate OFF | `3.5778` | `86.25` | `81.58` (`-5.41%`) | `11.25` | `11.08` (`-1.48%`) | `92.67` | Odd-symmetric 3-bit (`26 B / 64w`) |
+| `W4-K1` `KQ3S_64`, `4P` + `rdpmc 12%` + Gate | `3.5778` | `86.25` | `82.08` (`-4.83%`) | `10.75` | `10.17` (`-5.43%`) | `92.25` | `6,590` gate pauses |
+| `W4-K2` `KQ3S_64`, `3P` + `rdpmc 12%` + Gate | `3.5778` | `86.17` | `82.25` (`-4.55%`) | `10.50` | `9.75` (`-7.14%`) | `92.00` | `4,939` gate pauses |
+| **`W4-K3` `KLAT_E8_128`, `4P`, Gate OFF** | **`2.6138`** | `86.25` | `82.00` (`-4.93%`) | **`14.17`** | **`14.50` (`+2.35%`)** | **`96.50`** | Zero imatrix; `52→53°C` |
+| **`W5-E1b` `KLAT_E8_128`, `4P` + `rdpmc 12%` + Gate** | `2.6138` | `86.17` | `82.67` (`-4.06%`) | `13.25` | `11.83` (`-10.69%`) | `94.50` | True `mode=rdpmc pmu=4 cfg=0x820`, `5,931` pauses |
+| **`W5-E2b` `KLAT_E8_128`, `3P` + `rdpmc 12%` + Gate** | `2.6138` | `85.92` | **`83.08` (`-3.30%`)** | `9.67` | `8.17` (`-15.52%`) | `91.25` | True `rdpmc`, `3,761` pauses |
+| *[Invalid]* `W4-K4` `KQ2_128S` (scalar, no WHT64/E8) | `2.6138` | `86.17` | `81.17` (`-5.80%`) | `26.67*` | `26.08*` | *(collapse)* | Exact same file size; gibberish output |
+| *[Falsified]* `W4-A/B1` `Q4_K_M` + 1-line NTA | `~4.85` | `86.25` | `79.67–79.92` (`-7.63%/-7.34%`) | `7.58` | `7.42–7.50` | `87.17–87.33` | `KETTLE_USE_NTA=0` default |
+
+---
+
+## 2. Idle `kettle-bench` DRAM-Cold 128-Expert MoE Ring (Host A: `i9-13900KF`, `4P [0,2,4,6]`, `38.00°C`)
+
+Ring size `156.27–247.41 MiB` (`2.30×–3.64×` `68.0 MiB` on-die L2+L3 SRAM), `128 × 1856 × 2688`, 6 routed experts/step, `0%` weight reuse, `--peak-gbps 37.27`:
+
+| Kernel / Format | Raw Bits/Weight | Ring Size | Batch | Latency | Realized BW | **% of DRAM Roofline** |
+|---|---:|---:|---:|---:|---:|---:|
+| **`KQ3S_64_R8K4`** | `3.25 bpw` | `247.41 MiB` | `B=1` / `B=4` / `B=8` | `0.35` / `0.39` / **`0.33 ms`** | `34.49` / `30.94` / **`36.36 GB/s`** | `92.53%` / `83.02%` / **`97.56%`** |
+| **`KQ3C_64_R8K4`** | `3.25 bpw` | `247.41 MiB` | `B=1` / `B=4` / `B=8` | `0.35` / `0.39` / **`0.34 ms`** | `34.79` / `30.89` / **`36.18 GB/s`** | `93.34%` / `82.88%` / **`97.07%`** |
+| **`KQ2_128S_R8K4`** | `2.12 bpw` | `161.77 MiB` | `B=1` / `B=4` / `B=8` | `0.25` / `0.27` / `0.28 ms` | `32.21` / `29.11` / `28.55 GB/s` | `86.41%` / `78.09%` / `76.60%` |
+| **`KLAT_E8_G64_R8K4`** | `2.250 bpw` | `171.28 MiB` | `B=1` / `B=4` / `B=8` | `0.30` / **`0.27`** / `0.37 ms` | `28.20` / **`31.44`** / `22.73 GB/s` | `75.67%` / **`84.36%`** / `60.99%` |
+| **`KLAT_E8_G128_R8K4`** | `2.125 bpw` | `161.77 MiB` | `B=1` / `B=4` / `B=8` | `0.28` / `0.27` / `0.37 ms` | `28.70` / `29.35` / `21.31 GB/s` | `77.01%` / `78.75%` / `57.19%` |
+| `KLAT_E8_GOSSET` (untiled) | `2.125 bpw` | `161.77 MiB` | `B=1` | `0.32 ms` | `25.24 GB/s` | `67.71%` |
+| **`TC64-3_R8K4`** | `2.053 bpw` | `156.27 MiB` | `B=1` / `B=4` / `B=8` | **`0.36`** / `0.42` / `0.83 ms` | **`21.30`** / `18.39` / `9.29 GB/s` | **`57.16%`** / `49.33%` / `24.93%` |
+| `TC64-3_TRELLIS` (untiled) | `2.054 bpw` | `156.33 MiB` | `B=1` | `0.65 ms` | `11.88 GB/s` | `31.87%` |
+
+*(Write-free speculative GDN rollback `32×128×128 B=6`: full-clone `372.0 us (12.0 MiB)` → write-free verify **`46.9 us (192.0 KiB)` = `7.93×` faster**.)*
+
+---
+
+## 3. `KettleFtzGuard` (`0x8040` FTZ+DAZ) & Hybrid SSM Kernels
+
+| Hardware PMU / Kernel Metric (Host A `i9-13900KF`) | Pre-`KettleFtzGuard` / Baseline | With `KettleFtzGuard` (`0x8040`) + WY / SSD | Verified Uplift |
+|---|---:|---:|---:|
+| **`FP_ASSIST.ANY` Hardware Counter** | `1.19B` | **`313K`** | **`3,805×` drop** |
+| **Core IPC** | `0.39` | **`3.74`** | **`9.6×` uplift** |
+| **Gated DeltaNet Chunkwise WY Prefill** | `1.00×` | **`2.32×`** | `104/104` tests pass |
+| **Mamba-2 Chunkwise SSD Prefill** | `1.00×` (FTZ seq) / `0.78×` (pre-FTZ) | **`1.87×` vs FTZ** / **`2.39×` vs pre-FTZ** | `45/45` tests pass |
+
+---
+
+## 4. `Mode A coop_ring` — Live `llama-server` ↔ `kettle-coopd` E2E
+
+Evaluated via `test_kettle_coop_e2e` and live `:18082` `llama-server --kettle-coop-shm /kettle_coop_e2e_live`:
+- **2,000-epoch IPC + verify:** `p50 = 0.45 µs`, `p95 = 1.85 µs`, `p99 = 11.38 µs`, `torn = 0`.
+- **Mid-stream `SIGKILL`:** `pre_hits = 200`, `post_hits = 0`, `torn = 0`, Hook B+A `p50 = 0.029 µs`.
+- **Live reconnect:** `500/500 hits`, `p50 = 0.27 µs`; live `:18082` survived `kill -9 $COOP_PID` with `stale = 4, odd_seqlock = 0, torn = 0`, `0` stalls.
+
+---
+
+## 5. W6-2 Sub-2% GPU Coexistence Sweep (`W6-C1..C4`, `KLAT_E8_128`, `2 MiB` THP + `KETTLE_TILE_STAGGER=1`)
+
+Every arm confirmed **`AnonHugePages: 2,480,128 kB` (`100%` `2 MiB` THP coverage on the `2,372.97 MiB` model)** and **`Swap: 0` growth** via `ggml.c`'s `2 MiB`-aligned `mmap + MADV_HUGEPAGE + MADV_POPULATE_WRITE` allocator (`bff8de0`), with GPU host isolated on `P7 [14,15]` and `IRQ 155 -> 14`.
+
+| Arm | Config (`KLAT_E8_128`, `2.6138 BPW`) | Solo GPU (`:18081`) | Conc GPU (`:18081`, `%` vs own solo) | Solo CPU (`:18082`) | Conc CPU (`:18082`) | Raw Sum (`G+C`, ref only) | Active Overlap | Temp | Verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---|---|
+| **`W6-C1_2P`** | **`2P [0,2]` (`0x5`), `rdpmc 12%`, Gate ON** | `86.25` | **`83.50` (`-3.19%`)** | `6.42` | `5.50` | `89.00` | `69.4%` | `47°C` | **All-time low GPU dip** (`1,803` pauses, `869 ms`) |
+| `W6-C1b_2P_NOSQ` | `2P [0,2]` (`0x5`), `sq=0`, Gate ON | `86.17` | `83.17` (`-3.48%`) | `7.25` | `6.58` | `89.75` | `70.6%` | `46→50°C` | Unpaced `2P` |
+| `W6-C2_8E` | `8E [16..23]` (`0xFF0000`), native XMM, `sq=0`, Gate ON | `86.00` | `82.17` (`-4.46%`) | `8.58` | `7.25` | `89.42` | `73.3%` | `41→45°C` | **Falsified:** worse dip & lower CPU than `4P`/`3P` |
+| `W6-C3_6E` | `6E [16..21]` (`0x3F0000`), native XMM, `sq=0`, Gate ON | `86.00` | `82.50` (`-4.07%`) | `6.50` | `5.42` | `87.92` | `66.2%` | `39→41°C` | **Falsified:** worse dip than `2P`/`3P` |
+| **`W6-C4_4P`** | **`4P [0,2,4,6]` (`0x55`), `sq=0`, Gate OFF** | `86.17` | **`82.25` (`-4.55%`)** | `14.08` | `13.42` | `95.67` | **`99.2%`** | `53→52°C` | **`-0.38 pp` lower GPU dip** vs `W4-K3` (`-4.93%`) |
+
+---
+
+## 6. Real WikiText-2 Perplexity Proof (`Qwen2.5-7B-Instruct`, Zero Imatrix, Byte-Identical `2.6138 BPW`)
+
+Measured on Host A (`6P [0,2,4,6,8,10]`, `llama-perplexity -f wikitext-2/test.txt -ngl 0 -t 6 -c 512 --chunks 12`, `1,256,449 B` raw test set; quantized from `Qwen2.5-7B-Instruct-Q4_K_M.gguf` with zero imatrix):
+
+| Model / Quant | File Size (`BPW`) | Quant Time (`8T`) | **WikiText-2 `PPL ± stderr`** | Prefill (`s/pass`, `b=2048`) |
+|---|---:|---:|---:|---:|
+| `Q4_K_M` *(source baseline)* | `4,460.45 MiB` (`4.9132`) | — | **`8.0978 ± 0.40350`** | `18.01 s` |
+| `KQ3S_64` *(no WHT-64 yet)* | `3,248.08 MiB` (`3.5778`) | `8.71 s` | **`13.1692 ± 0.73506`** | `25.56 s` |
+| **`KLAT_E8_128` (`W6-1 POLISH=1`, default)** | **`2,372.97 MiB` (`2.6138`)** | **`9.79 s`** | **`17.4153 ± 1.01422`** | `43.23 s` *(old `4x32`)* |
+| `KLAT_E8_128` (`W6-1 POLISH=0`, legacy 6-scale) | `2,372.97 MiB` (`2.6138`) | `7.12 s` | `23.8003 ± 1.48890` | `44.17 s` *(old `4x32`)* |
+| **`KQ2_128S`** *(scalar 2-bit, no WHT-64/E8)* | **`2,372.97 MiB` (`2.6138`)** | `5.25 s` | **`123,204.48 ± 9,066.60`** | `19.72 s` |
+
+- **`7,074×` PPL improvement** (`123,204.48 → 17.42`) at byte-identical `2,372.97 MiB` with **zero imatrix** — and `W6-1` multi-shell CD polish (`POLISH=1`) cut `KLAT_E8_128` PPL by **`-6.39` (`-26.8%`)** vs legacy 6-scale while accelerating quantization **`10.5×`**.
+
+---
+
+## 7. Hardware Counter Placebo Ladder (Host A `i9-13900KF`, Raptor Lake)
+
+Part A (`--chase 14` dependent pointer-chase on GPU host P7, `pmc_ok=1`, `:18081` idle, 4 s each) and Part B (live `:18081` 12 s SSE window, `P7 [14,15]`, `IRQ 155 -> 14`):
+
+| Mode (`CPUs`) | DRAM GB/s | CPU 14 `chase_ns` | `lines_in_flight` (`0x0820`) | `hwpf_miss/line` (`0x3024`) | Live `:18081` `ITL p95` (`Δ vs Solo`) | Verdict |
+|---|---:|---:|---:|---:|---:|---|
+| `Solo` *(no probe)* | — | — | — | — | `26.63 ms` (`0.00`) | Baseline |
+| `P0_spin` (`0,2,4,6`, `4P`, 0 DRAM) | `0.00` | **`80.7 ns`** | `0.0` | `0.000` | `26.59 ms` (`-0.04`) | Pure idle DDR4 latency |
+| `P1_llc` (`0,2,4,6`, `4P`, L3/ring) | `0.00` | `85.5 ns` (`+4.8`) | `65.3` | `0.000` | `26.93 ms` (`+0.30`) | Ring/L3 eviction alone |
+| **`P4_seq_2P` (`0,2`, `2P`)** | **`34.95`** | **`112.0 ns` (`+31.3`)** | **`54.6`** | `1.702` | **`27.05 ms` (`+0.42`)** | **`3.0×` lower added latency vs `4P`!** |
+| `P2_seq_4P` (`0,2,4,6`, `4P`) | `37.93` | `175.6 ns` (`+94.9`) | `88.7` | `0.770` | `27.64 ms` (`+1.01`) | Full RPQ saturation |
+| `P3_opaque` (`0,2,4,6`, `4P`, `PREFETCHT0`) | `37.63` | `174.5 ns` (`+93.8`) | `82.6` | **`0.485`** | `27.69 ms` (`+1.06`) | **Falsified** (`hwpf 0.485 > 0.1` kill rule!) |
+| `nta` (`0,2,4,6`, `4P`) | `35.27` | `146.2 ns` (`+65.5`) | `64.5` | `0.895` | — | Still overloads L2 streamer |
+| `P5_seq_4E` (`16..19`, `4E`, 1 cluster) | `28.73` | **`105.1 ns` (`+24.4`)** | *(atom)* | *(atom)* | `27.89 ms` (`+1.26`) | **E-core ring-clock tax confirmed!** |
+| `P6_seq_8E` (`16..23`, `8E`, 2 clusters) | `36.57` | `170.6 ns` (`+89.9`) | *(atom)* | *(atom)* | **`29.14 ms` (`+2.51`)** | Double hit: ring tax + `170.6 ns` DRAM |
+
+---
+
+## 8. Wave 7 `R8K4 8×4` + Two-Stage Certified Output Head (`KETTLE_TWOSTAGE_HEAD=1`, Host A `i9-13900KF`)
+
+Combines commits `e971f05` + `df3fe5e` (`TAG_SPEC_AVOID_DRAFT_REEVAL` + `Q8_1` pad4 tail + `Q4_K` pair8 `B=8`) + `23596ec` (zero-hsum `8×4` `KLAT_E8_64/128` GFNI+AVX-VNNI/AVX2/XMM kernels + `test-kettle-repack`) + `c91aace` (upgrading Stage 1 of the two-stage head to the new `R8K4 8×4` kernel). Measured on `Qwen2.5-7B-Instruct` `KLAT_E8_128` (`2,372.97 MiB` / `2.6138 BPW`, `29°C → 36°C`, **`EVEX_ZMM_COUNT = 0`**):
+
+- **Correctness:** `test-kettle-repack` **`0` failures** on both P-cores (`0,2,4,6`) and Gracemont E-cores (`16-19`), `batch-size-dependent = 0` on all 5 Kettle types, `8x4 vs 4x32 worst_nmse = 7.72e-14 / 1.04e-13`.
+- **Exact Greedy Parity:** **`0/384` byte mismatches** across 3 distinct prompts (`ts=0` vs `ts=1`), **`0.00%` fallbacks** (`66.43` mean exact rows evaluated out of `152,064`, `138.06 MiB` coarse Stage-1 buffer, `594 ms` build on `8P`), and `llama-perplexity` bypass confirmed bit-identical (`1.0048 ± 0.00127` PPL).
+
+| Metric | Old `4x32` (`e52feea`) | `R8K4 8×4` (`23596ec`) | `R8K4 8×4` + `TS_HEAD=1` `4x32` (`23596ec`) | **`R8K4 8×4` + `TS_HEAD=1` `8×4` (`c91aace`)** |
+|---|---:|---:|---:|---:|
+| **`8P` real prompt (`127 tok`)** | — | — | — | **`19.24 tok/s`** (`51.99 ms`, `3.925 ms` head, `155.68 t/s` pp) |
+| **`4P` real prompt (`127 tok`)** | `11.86 tok/s` (`84.29 ms`) | `15.75 tok/s` (`63.49 ms`) | `18.18 tok/s` (`5.617 ms` head) | **`18.79 tok/s`** (`53.23 ms`, `4.058 ms` head) |
+| **`4P` `tg128` (`llama-bench`)** | `12.16 ± 0.02` | `15.83 ± 0.01` | `17.80 ± 0.19` | **`18.34 ± 0.19 tok/s`** |
+| **`8P` `tg128` (`llama-bench`)** | `16.27 ± 0.01` | `16.44 ± 0.03` | `18.67 ± 0.14` | **`18.73 ± 0.21 tok/s`** |
+| **`Q4_K_M` `4P` / `8P` `tg128`** | `7.55` (`4P`) | — | `7.95` (`4P`) | **`8.06 ± 0.02` (`4P`) / `8.64 ± 0.04` (`8P`)** |
+| **`4P` `pp1` / `pp2` / `pp3` / `pp4`** | — | `15.84` / `30.48` / `45.11` / **`57.94 tok/s`** | — | `pp4 = 69.0 ms` total (beats `78.7 ms` gate) |
+| **`4P` `pp8` (`split=0` / `split=1`)** | — | **`80.63 ± 0.18`** / `76.77 ± 5.55` | — | Single-pass `B=8` wins |
+| **`4P` `pp44` / `pp512`** | `33.8` / `~11.8 tok/s` | **`99.98 ± 0.17`** / **`99.41 ± 0.05 tok/s`** | — | **`2.96×` `pp44` / `8.4×` `pp512`** |
+
+*(Note: `llama-bench` feeds synthetic random input tensors, yielding `11.69%` random-noise fallbacks in `tg128`; real prompts yield `0.00%` fallbacks. Also verified `MARGIN=6.0` sampling mode: `13.59 tok/s`, `0.78%` fallbacks, `244.07` mean exact rows.)*
+
+---
+
+## 9. 4-Config Controlled Matrix — Comet Lake `i9-10900` (Host B, Pure AVX2) + RTX 3090 24 GB
+
+- **Host B:** `Intel Core i9-10900` (`10P / 20T`, homogeneous Comet Lake, `22.50 MiB` L2+L3 SRAM, **no `GFNI`, no `AVX-VNNI`, no `WAITPKG`**), `32 GiB` Dual-Channel DDR4 (`kettle-tune` peak read **`43.78 GB/s` @ `4P [1-4]`**), Linux `powersave`, `PL1=65W / PL2=224W` untouched, `pwm3_enable=2` BIOS auto, `80.0°C` hard thermal abort guard.
+- **Native Comet Lake Validation:** `build-v3` (`-march=x86-64-v3`) passed **`0` ISA leaks across 15 ELF targets**, **`11/11 ctest PASS` (`7.92 s`, `0 SIGILL`)**, `kettle_cli.py doctor` **`8 PASS | 1 WARN | 0 FAIL`**, Mamba-2 fused 1-pass **`6.87×` (`79.9 → 11.6 µs/layer`)**, GDN fused 2-pass **`2.52×` (`45.2 → 18.0 µs/layer`)**, cold 128-exp `KQ3S_64_R8K4 B=4` **`31.82 GB/s`**. `build-cml` (`4bfd9ff`, fixing `kettle_clflushopt_range` `always_inline → noinline` for `x86-64-v3`) passed `test-quantize-fns`, `test-kettle-repack` (`0` failures, `batch-size-dependent = 0` on all 5 Kettle types), `EVEX_ZMM_COUNT = 0`, and **`0` greedy mismatches** (`KETTLE_TWOSTAGE_HEAD=0 vs 1`, `0.00%` fallbacks, `66.43` mean rows, `8.657 ms` head).
+- **Stock Baseline:** Vanilla `llama.cpp` at exact base commit `358311e` (zero Kettle patches).
+
+### 9.1 `llama-bench` Solo Comparison (`Qwen2.5-7B-Instruct`, `Q4_K_M` vs `KLAT_E8_128`, `11.67 s` 8T AVX2 quantize)
+
+| Config (`i9-10900` Pure AVX2) | Threads | `pp4` (`t/s`) | `pp44` (`t/s`) | `pp512` (`t/s`) | `tg128` (`t/s`) |
+|---|---:|---:|---:|---:|---:|
+| **Config 1: Stock `358311e` `Q4_K_M`** | `5T` / `8T` | `23.88 ± 0.09` | `37.07 ± 0.99` | `37.98 ± 0.36` | `7.87 ± 0.01` / `8.65 ± 0.01` |
+| **Config 2A: Kettle `Q4_K_M` + `Q6_K_8x8` (`ts=0`)** | `5P` | `21.96 ± 2.14` | `35.79 ± 1.02` | `38.88 ± 0.48` | `7.68 ± 0.02` |
+| **Config 2A: Kettle `Q4_K_M` + `TS_HEAD=1`** | `5P` / `8P` | — | — | — | `8.00 ± 0.08` / `8.77 ± 0.12` |
+| **Config 2B: Kettle `KLAT_E8_128` (`ts=0`)** | `5P` | `28.06 ± 0.23` | `36.87 ± 1.56` | `37.50 ± 0.84` | `8.76 ± 0.13` |
+| **Config 2B: Kettle `KLAT_E8_128` + `TS_HEAD=1`** | `5P` / `8P` | — | — | — | `9.06 ± 0.07` / **`11.91 ± 0.33`** (`+37.7%` vs Stock) |
+
+### 9.2 Live HTTP/SSE 4-Config Matrix (`15 s` Windows, Cold-Prefix TTFT, Hardware IMC BW & Power)
+
+| Execution Mode | GPU (`:18081`) | GPU `Δ` vs Solo | GPU TTFT (mean / p50 / p95) | GPU `ITL p95` | CPU (`:18082`) | CPU TTFT (mean / p95) | HW IMC DRAM (R / W / Tot) | Power (`CPU` / `GPU` / `Tot`) | Eff. (`c/s/W`) | Peak Temp (`CPU`/`GPU`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Config 3: RTX 3090 alone (`r1`)** | `44.93` | — | `352.4 / 350.5 / 359.2 ms` | `24.1 ms` | off | — | `0.86 / 0.48 / 1.34 GB/s` | `32.5 / 340.6 / 373.1 W` | `0.1204` | `61 / 64°C` |
+| **Config 3: RTX 3090 alone (`r2`)** | `44.80` | — | — | `24.0 ms` | off | — | `0.62 / 0.36 / 0.98 GB/s` | `27.7 / 342.1 / 369.8 W` | `0.1211` | `59 / 73°C` |
+| **Config 3: RTX 3090 alone (`r3`)** | `44.67` | — | — | `24.3 ms` | off | — | `0.62 / 0.37 / 0.99 GB/s` | `28.8 / 348.0 / 376.8 W` | `0.1185` | `65 / 73°C` |
+| **Config 1: Stock `358311e` CPU (`Q4_K_M`, 5T)** | off | — | — | — | `7.07` | `5680 / 5889 ms` | `29.75 / 0.34 / 30.09 GB/s` | `75.4 / 99.3 / 174.7 W` | `0.0405` | `79 / 55°C` |
+| **Config 2: Kettle `4P` (`KLAT_E8_128` + `TS_HEAD=1`)** | off | — | — | — | `6.93` | `6586 / 6745 ms` | `12.93 / 0.34 / 13.27 GB/s` | `80.7 / 98.5 / 179.2 W` | `0.0387` | `77 / 61°C` |
+| **Config 4A: RTX 3090 + Kettle `4P` (`r1`)** | **`44.73`** | **`-0.16%`** | **`357.1 / 356.6 / 360.5 ms`** | `24.3 ms` | **`+6.33`** | `6770 / 7043 ms` | **`12.23 / 0.48 / 12.71 GB/s`** | `64.9 / 341.0 / 405.9 W` | **`0.1258`** | `64 / 70°C` |
+| **Config 4A: RTX 3090 + Kettle `4P` (`r2`)** | **`44.60`** | **`-0.45%`** | *(measured once)* | `24.1 ms` | **`+6.20`** | *(measured once)* | **`11.89 / 0.46 / 12.35 GB/s`** | `64.9 / 342.2 / 407.0 W` | **`0.1248`** | `68 / 74°C` |
+| *Control: RTX 3090 + Naive Stock `-t 10` (`Q4_K_M`)* | `43.07` | **`-3.86%`** | `382.7 / 381.0 / 394.7 ms` | `23.6 ms` | `+8.00` | — | **`33.55 / 0.42 / 33.97 GB/s`** | `64.7 / 340.6 / 405.3 W` | `0.1260` | `59 / 69°C` |
+
+- **Thermal Guard Verification:** A subsequent `cfg2_kettle_5p_solo` window tripped our conservative `80.0°C` safety watchdog (`82.0°C` package under burst PL2 `224W` on the Aurora R11 chassis with `fan3 ≈ 511 RPM` BIOS auto) and cleanly aborted with `delta_throttle_count = 0`, `RAPL` untouched, `pwm3_enable = 2`, and live GPU `PID` untouched (`swap_delta_mib = 45.74 MiB` observed at abort). **`4P [1-4]` (`64–68°C` steady concurrent, `64.9 W` PL1)** is therefore the recommended sustained coexistence configuration on `i9-10900` Aurora R11 hardware.
+- **Key Microarchitectural Lesson:** Hardware `uncore_imc` counters explain the whole table — on Comet Lake without `GFNI`, software `vpshufb` E8 decoding is compute-bound (`12.7 GB/s` DRAM read), which keeps IMC RPQ latency near idle so the RTX 3090 loses only **`-0.30%` throughput and `+4.7 ms` TTFT** (vs **`-3.86%` and `+30.3 ms`** under naive stock `-t 10` at `33.97 GB/s`). On Raptor Lake with hardware `GFNI + AVX-VNNI`, `KLAT_E8_128` flips to DRAM-bound (`19.24 tok/s` `8P` / `18.79 tok/s` `4P`).

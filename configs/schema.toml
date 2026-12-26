@@ -1,0 +1,101 @@
+# UsualKettle (`kettle`) Reference Configuration Schema
+# Generated automatically by `kettle-tune --out kettle.toml`
+
+[meta]
+schema_version = 1
+project = "UsualKettle"
+profile = "TrueLine"
+hostname = "example-host"
+preset_name = "i9-13900kf-ddr4-3200"
+thermal_aborted = false
+
+[hardware]
+os = "linux"
+arch = "x86_64"
+cpu_model = "13th Gen Intel(R) Core(TM) i9-13900KF"
+is_hybrid = true
+physical_p_cores = 8
+physical_e_cores = 16
+logical_threads = 32
+isa = ["sse4.2", "avx", "avx2", "fma", "f16c", "bmi1", "bmi2", "avx_vnni", "gfni", "waitpkg"]
+l1d_per_pcore_kib = 48
+l1d_per_ecore_kib = 32
+l2_per_pcore_kib = 2048
+l2_per_ecore_cluster_kib = 4096
+l3_total_mib = 36.00
+total_on_die_sram_mib = 68.00
+governor = "performance"
+thp_mode = "madvise"
+rapl_pl1_watts = 200.00
+rapl_pl2_watts = 253.00
+package_throttle_count = 0
+
+[trueline]
+# Measured STREAM Triad bandwidth ceiling and roofline projections (85% eff).
+peak_dram_gbps = 42.00
+thp_speedup_pct = 0.00
+peak_observed_temp_c = 52.00
+thermal_abort_c = 82.00
+p_to_e_compute_ratio = 1.65
+est_moe_3b_q3_tps = 31.04
+est_dense_8b_q3_tps = 10.50
+est_dense_30b_q4_tps = 2.38
+
+[coexistence]
+# Keeps live GPU servers (e.g. llama-server on :18081) flat with zero swap.
+ram_total_gib = 30.00
+ram_available_gib = 17.00
+swap_used_gib = 0.00
+gpu_server_detected = true
+detected_gpu_process = "llama-server (GPU offload detected)"
+max_rss_gib = 13.50
+forbid_swap = true
+reserved_housekeeping_cpus = [30, 31]
+reserved_cpu_mask = "0xc0000000"
+
+[scheduler]
+# Decode pins to the smallest P-core subset hitting >= 96% of DRAM saturation.
+# Prefill scales across all non-reserved P+E physical cores weighted by P:E ratio.
+decode_threads = 6
+decode_cpus = "0,2,4,6,8,10"
+decode_cpu_mask = "0x555"
+prefill_threads = 22
+prefill_cpus = "0,2,4,6,8,10,12,14,16-29"
+prefill_cpu_mask = "0x3fff5555"
+p_to_e_tile_weight = 1.65
+barrier = "waitpkg-tpause"
+spin_pause_ns = 0.00
+waitpkg_tpause_ns = 0.00
+cv_futex_ns = 0.00
+
+[kernels]
+# Automatically selected: "gfni-vnni", "avx-vnni", "avx2-fma", "neon", or "scalar".
+tier = "gfni-vnni"
+use_gfni = true
+use_avx_vnni = true
+use_waitpkg = true
+repack_arena_madv_hugepage = true
+repack_arena_map_shared = true
+
+[hybrid_ssm]
+# 1-pass L1/L2-resident fused Mamba-2 & Gated DeltaNet recurrence + chunkwise prefill.
+enable_fused_mamba2_step = true
+enable_fused_gated_deltanet_step = true
+prefer_fp16_recurrent_state = true
+fp32_accumulators = true
+chunkwise_prefill_chunk = 64
+cow_speculative_rollback = true
+
+[quant_policy]
+# Careful sensitivity-aware mixed 2.5–3.5 bpw layout.
+mode = "trueline-mixed-2.5-3.5bpw"
+protect_tensors = ["token_embd", "output", "attn_*", "ssm_*", "ffn_gate_inp", "ffn_*_shexp"]
+protect_quant = "Q6_K"
+routed_moe_expert_target = "IQ3_XXS_R4"
+aggressive_middle_ffn_target = "IQ2_XXS_R4"
+
+[server]
+host = "127.0.0.1"
+port = 18082
+openai_compat = true
+gpu_sidecar_port_avoid = 18081

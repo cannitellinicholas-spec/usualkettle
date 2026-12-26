@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 436" width="920" height="436" role="img" aria-label="UsualKettle 3-Host DDR4 TrueLine Roofline">
+  <title>UsualKettle 3-Host DDR4 TrueLine Roofline</title>
+  <defs>
+    <linearGradient id="grad-blue" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1f6feb"/><stop offset="100%" stop-color="#58a6ff"/></linearGradient>
+    <linearGradient id="grad-green" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#238636"/><stop offset="100%" stop-color="#3fb950"/></linearGradient>
+    <linearGradient id="grad-amber" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#9e6a03"/><stop offset="100%" stop-color="#e3b341"/></linearGradient>
+    <linearGradient id="grad-orange" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#9e6a03"/><stop offset="100%" stop-color="#f0883e"/></linearGradient>
+    <linearGradient id="grad-purple" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#8957e5"/><stop offset="100%" stop-color="#bc8cff"/></linearGradient>
+    <linearGradient id="grad-red" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#da3633"/><stop offset="100%" stop-color="#f85149"/></linearGradient>
+  </defs>
+  <rect x="1" y="1" width="918" height="434" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <text x="26.0" y="34.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">TrueLine 3-Host Consumer Intel DDR4 Roofline &amp; Flex-Mode Discovery</text>
+  <text x="26.0" y="54.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Measured DRAM bandwidth ceilings (buffers &gt;= 2× total L2+L3 SRAM) across 10th–13th Gen Linux &amp; macOS</text>
+  <rect x="689.6" y="18.0" width="206.4" height="26.0" rx="13.0" fill="#1c2128" stroke="#58a6ff" stroke-width="1.2"/>
+  <text x="792.8" y="35.4" fill="#58a6ff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="middle">3 Verified Silicon Hosts</text>
+  <rect x="24.0" y="70.0" width="872.0" height="324.0" rx="10.0" fill="#161b22" stroke="#30363d" stroke-width="1.0"/>
+  <line x1="320.0" y1="86.0" x2="320.0" y2="372.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="320.0" y="387.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">0 GB/s</text>
+  <line x1="410.0" y1="86.0" x2="410.0" y2="372.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="410.0" y="387.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">10 GB/s</text>
+  <line x1="500.0" y1="86.0" x2="500.0" y2="372.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="500.0" y="387.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">20 GB/s</text>
+  <line x1="590.0" y1="86.0" x2="590.0" y2="372.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="590.0" y="387.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">30 GB/s</text>
+  <line x1="680.0" y1="86.0" x2="680.0" y2="372.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="680.0" y="387.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">40 GB/s</text>
+  <line x1="770.0" y1="86.0" x2="770.0" y2="372.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="770.0" y="387.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">50 GB/s</text>
+  <text x="38.0" y="102.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">cometlake-ddr4 · Intel(R) Core(TM) i9-10900 CPU @ 2</text>
+  <text x="38.0" y="120.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">TrueLine Live Sweep</text>
+  <text x="38.0" y="138.0" fill="#58a6ff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">22.5 MiB SRAM · 57.0°C pkg</text>
+  <rect x="320.0" y="94.0" width="366.0" height="19.0" rx="4.0" fill="url(#grad-blue)"/>
+  <text x="693.0" y="107.5" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="600" text-anchor="start">40.67 GB/s · STREAM NT-Triad</text>
+  <rect x="320.0" y="122.0" width="366.0" height="19.0" rx="4.0" fill="url(#grad-green)"/>
+  <text x="693.0" y="135.5" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="600" text-anchor="start">40.67 GB/s · STREAM Pure Read</text>
+  <line x1="38.0" y1="178.0" x2="880.0" y2="178.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="38.0" y="200.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">raptorlake-ddr4 · 13th Gen Intel(R) Core(TM) i9-1390</text>
+  <text x="38.0" y="218.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">TrueLine Live Sweep</text>
+  <text x="38.0" y="236.0" fill="#58a6ff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">68.0 MiB SRAM · 41.0°C pkg</text>
+  <rect x="320.0" y="192.0" width="342.3" height="19.0" rx="4.0" fill="url(#grad-blue)"/>
+  <text x="669.3" y="205.5" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="600" text-anchor="start">38.03 GB/s · STREAM NT-Triad</text>
+  <rect x="320.0" y="220.0" width="341.3" height="19.0" rx="4.0" fill="url(#grad-green)"/>
+  <text x="668.3" y="233.5" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="600" text-anchor="start">37.92 GB/s · STREAM Pure Read</text>
+  <line x1="38.0" y1="276.0" x2="880.0" y2="276.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="38.0" y="298.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" text-anchor="start">2020 iMac · i9-10910 (96 GiB Flex Mode)</text>
+  <text x="38.0" y="316.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Asymmetric 32+64 GB DDR4-2667 Discovery!</text>
+  <text x="38.0" y="334.0" fill="#58a6ff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">22.5 MiB SRAM · 57.7°C (unpriv AppleSMC)</text>
+  <rect x="320.0" y="290.0" width="232.5" height="19.0" rx="4.0" fill="url(#grad-amber)"/>
+  <text x="559.5" y="303.5" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="600" text-anchor="start">25.83 GB/s · STREAM NT-Triad (2M Superpage)</text>
+  <rect x="320.0" y="318.0" width="224.6" height="19.0" rx="4.0" fill="url(#grad-orange)"/>
+  <text x="551.6" y="331.5" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="600" text-anchor="start">24.96 GB/s · STREAM Pure Read</text>
+  <line x1="608.0" y1="286.0" x2="608.0" y2="342.0" stroke="#e3b341" stroke-width="1.50" stroke-dasharray="4,3"/>
+  <text x="608.0" y="356.0" fill="#e3b341" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="9" font-weight="600" text-anchor="middle">Flex Cap 32.0</text>
+  <line x1="704.0" y1="286.0" x2="704.0" y2="342.0" stroke="#3fb950" stroke-width="1.50" stroke-dasharray="4,3"/>
+  <text x="704.0" y="368.0" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="9" font-weight="600" text-anchor="middle">48+48G Fix 42.67 (+33.3%)</text>
+  <text x="26.0" y="422.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Anti-Cheat: STREAM arrays auto-scaled &gt;= 2× on-die SRAM | Slot 2&lt;-&gt;3 swap restores 42.67 GB/s (+33.3%) on iMac</text>
+  <text x="894.0" y="422.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">UsualKettle v1.0 · TrueLine</text>
+</svg>

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 460" width="920" height="460" role="img" aria-label="DRAM-Cold 128-Expert MoE Ring &amp; GFNI+VNNI Shootout">
+  <title>DRAM-Cold 128-Expert MoE Ring &amp; GFNI+VNNI Shootout</title>
+  <defs>
+    <linearGradient id="grad-blue" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1f6feb"/><stop offset="100%" stop-color="#58a6ff"/></linearGradient>
+    <linearGradient id="grad-green" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#238636"/><stop offset="100%" stop-color="#3fb950"/></linearGradient>
+    <linearGradient id="grad-amber" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#9e6a03"/><stop offset="100%" stop-color="#e3b341"/></linearGradient>
+    <linearGradient id="grad-orange" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#9e6a03"/><stop offset="100%" stop-color="#f0883e"/></linearGradient>
+    <linearGradient id="grad-purple" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#8957e5"/><stop offset="100%" stop-color="#bc8cff"/></linearGradient>
+    <linearGradient id="grad-red" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#da3633"/><stop offset="100%" stop-color="#f85149"/></linearGradient>
+  </defs>
+  <rect x="1" y="1" width="918" height="458" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <text x="26.0" y="34.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">DRAM-Cold 128-Expert MoE Ring (128 × 1856 × 2688 — Zero L2/L3 Cache Reuse)</text>
+  <text x="26.0" y="54.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">161.8–305.2 MiB ring strictly exceeds on-die SRAM (68.0 MiB 13900KF / 22.5 MiB iMac), 6 routed experts/step</text>
+  <rect x="636.4" y="18.0" width="259.6" height="26.0" rx="13.0" fill="#1c2128" stroke="#3fb950" stroke-width="1.2"/>
+  <text x="766.2" y="35.4" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="middle">GFNI+VNNI: 28 / 28 Wins vs AVX2</text>
+  <rect x="24.0" y="72.0" width="540.0" height="344.0" rx="10.0" fill="#161b22" stroke="#30363d" stroke-width="1.0"/>
+  <text x="42.0" y="98.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" text-anchor="start">Realized % of Physical Pure-Read DRAM Roofline</text>
+  <text x="42.0" y="115.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Dashed ghost bars show pre-superpage/pre-5uop macOS baseline</text>
+  <line x1="205.0" y1="128.0" x2="205.0" y2="326.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="205.0" y="341.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">0%</text>
+  <line x1="282.5" y1="128.0" x2="282.5" y2="326.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="282.5" y="341.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">25%</text>
+  <line x1="360.0" y1="128.0" x2="360.0" y2="326.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="360.0" y="341.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">50%</text>
+  <line x1="437.5" y1="128.0" x2="437.5" y2="326.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="437.5" y="341.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">75%</text>
+  <line x1="515.0" y1="128.0" x2="515.0" y2="326.0" stroke="#21262d" stroke-width="1.00" stroke-dasharray="3,3"/>
+  <text x="515.0" y="341.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">100%</text>
+  <text x="42.0" y="155.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="700" text-anchor="start">raptorlake-ddr4 · KQ2_128S</text>
+  <text x="42.0" y="171.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">GFNI+VNNI · 161.8 MiB &gt; 68M SRAM</text>
+  <rect x="205.0" y="145.0" width="253.0" height="24.0" rx="4.0" fill="url(#grad-blue)" opacity="0.92"/>
+  <text x="215.0" y="161.0" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="start">81.6% roof (30.95 GB/s)</text>
+  <text x="42.0" y="217.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="700" text-anchor="start">2020 iMac · KQ4_R4</text>
+  <text x="42.0" y="233.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">Tuned AVX2 + 2M Superpage</text>
+  <rect x="205.0" y="207.0" width="205.8" height="24.0" rx="4.0" fill="#1c2128" stroke="#f85149" stroke-width="1.1"/>
+  <rect x="205.0" y="207.0" width="280.1" height="24.0" rx="4.0" fill="url(#grad-green)" opacity="0.92"/>
+  <text x="215.0" y="223.0" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="start">90.35% roof (+36.1%)</text>
+  <text x="42.0" y="279.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="700" text-anchor="start">2020 iMac · KQ3_64</text>
+  <text x="42.0" y="295.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">5-uop CML Unpack + JCC Fix</text>
+  <rect x="205.0" y="269.0" width="199.5" height="24.0" rx="4.0" fill="#1c2128" stroke="#f85149" stroke-width="1.1"/>
+  <rect x="205.0" y="269.0" width="271.7" height="24.0" rx="4.0" fill="url(#grad-amber)" opacity="0.92"/>
+  <text x="215.0" y="285.0" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="start">87.65% roof (+36.2%)</text>
+  <rect x="40.0" y="354.0" width="508.0" height="48.0" rx="6.0" fill="#1c2128" stroke="#30363d" stroke-width="1.0"/>
+  <text x="52.0" y="373.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Anti-Cheat SRAM Proof: 161.8 MiB (KQ2_128S) = 2.38× 13900KF SRAM &amp; 7.19× iMac SRAM.</text>
+  <text x="52.0" y="390.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Sequential (s*6 + e) mod 128 rotation guarantees 0% L2/L3 weight reuse across 21 consecutive steps.</text>
+  <rect x="580.0" y="72.0" width="316.0" height="344.0" rx="10.0" fill="#161b22" stroke="#30363d" stroke-width="1.0"/>
+  <text x="598.0" y="98.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" text-anchor="start">Est. 28-Layer MoE Decode</text>
+  <text x="598.0" y="115.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">KQ2_128S (2.125 bpw, 3 Projections/L)</text>
+  <text x="598.0" y="148.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="700" text-anchor="start">raptorlake-ddr4 (i9-13900KF)</text>
+  <text x="598.0" y="163.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">KQ2_128S · 30.95 GB/s · DDR4-3200</text>
+  <rect x="598.0" y="171.0" width="172.6" height="20.0" rx="4.0" fill="url(#grad-blue)"/>
+  <text x="778.6" y="185.0" fill="#58a6ff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" text-anchor="start">46.30 t/s</text>
+  <text x="598.0" y="220.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="700" text-anchor="start">2020 iMac (i9-10910)</text>
+  <text x="598.0" y="235.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">KQ2_128S · DDR4-2667 Flex Mode</text>
+  <rect x="598.0" y="243.0" width="93.7" height="20.0" rx="4.0" fill="url(#grad-amber)"/>
+  <text x="699.7" y="257.0" fill="#e3b341" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" text-anchor="start">25.13 t/s</text>
+  <rect x="596.0" y="286.0" width="284.0" height="116.0" rx="8.0" fill="#1c2128" stroke="#3fb950" stroke-width="1.2"/>
+  <text x="610.0" y="310.0" fill="#3fb950" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="700" text-anchor="start">Dual-ISA Non-256 Kernel Sweep</text>
+  <text x="610.0" y="331.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="400" text-anchor="start">• GFNI+AVX-VNNI: 28 / 28 wins vs AVX2</text>
+  <text x="610.0" y="350.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="400" text-anchor="start">• Exact K=2688 &amp; K=1856 (64-w tail)</text>
+  <text x="610.0" y="369.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="400" text-anchor="start">• 5-uop GFNI-free Comet Lake unpack</text>
+  <text x="610.0" y="388.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="400" text-anchor="start">• Rel-L2 error &lt; 1e-4 across 6 quants</text>
+  <text x="26.0" y="446.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Shapes: Cascade-3 / Nemotron-H non-256 MoE (6 of 128 experts × 1856 × 2688, B=1..8)</text>
+  <text x="894.0" y="446.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">UsualKettle v1.0 · TrueLine</text>
+</svg>

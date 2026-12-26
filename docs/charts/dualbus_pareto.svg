@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 450" width="920" height="450" role="img" aria-label="UsualKettle Dual-Bus Coexistence Pareto">
+  <title>UsualKettle Dual-Bus Coexistence Pareto</title>
+  <defs>
+    <linearGradient id="grad-blue" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1f6feb"/><stop offset="100%" stop-color="#58a6ff"/></linearGradient>
+    <linearGradient id="grad-green" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#238636"/><stop offset="100%" stop-color="#3fb950"/></linearGradient>
+    <linearGradient id="grad-amber" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#9e6a03"/><stop offset="100%" stop-color="#e3b341"/></linearGradient>
+    <linearGradient id="grad-orange" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#9e6a03"/><stop offset="100%" stop-color="#f0883e"/></linearGradient>
+    <linearGradient id="grad-purple" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#8957e5"/><stop offset="100%" stop-color="#bc8cff"/></linearGradient>
+    <linearGradient id="grad-red" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#da3633"/><stop offset="100%" stop-color="#f85149"/></linearGradient>
+  </defs>
+  <rect x="1" y="1" width="918" height="448" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <text x="26.0" y="34.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">&quot;Gen While You Gen&quot; — 93%-Overlap SSE Dual-Bus Coexistence Pareto</text>
+  <text x="26.0" y="54.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Live RTX 3090 Ti (:18081) + i9-13900KF DDR4-3200 (:18082) under worst-case Dense 7B (~98% DRAM roof) stress</text>
+  <rect x="704.8" y="18.0" width="191.2" height="26.0" rx="13.0" fill="#1c2128" stroke="#3fb950" stroke-width="1.2"/>
+  <text x="800.4" y="35.4" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="middle">93% Active SSE Overlap</text>
+  <rect x="24.0" y="72.0" width="562.0" height="334.0" rx="10.0" fill="#161b22" stroke="#30363d" stroke-width="1.0"/>
+  <text x="42.0" y="98.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" text-anchor="start">GPU Interference vs Net System Throughput Delta</text>
+  <text x="42.0" y="115.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Up &amp; right is better (closer to 0% GPU dip, positive net combined tok/s)</text>
+  <rect x="92.0" y="132.0" width="466.0" height="129.4" rx="0.0" fill="#3fb950" opacity="0.07"/>
+  <text x="100.0" y="148.0" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="700" text-anchor="start">NET-POSITIVE DUAL-BUS ZONE (Combined &gt; Solo GPU)</text>
+  <line x1="92.0" y1="132.0" x2="92.0" y2="352.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="92.0" y="368.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">-12%</text>
+  <line x1="169.7" y1="132.0" x2="169.7" y2="352.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="169.7" y="368.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">-10%</text>
+  <line x1="247.3" y1="132.0" x2="247.3" y2="352.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="247.3" y="368.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">-8%</text>
+  <line x1="325.0" y1="132.0" x2="325.0" y2="352.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="325.0" y="368.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">-6%</text>
+  <line x1="402.7" y1="132.0" x2="402.7" y2="352.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="402.7" y="368.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">-4%</text>
+  <line x1="480.3" y1="132.0" x2="480.3" y2="352.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="480.3" y="368.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">-2%</text>
+  <line x1="558.0" y1="132.0" x2="558.0" y2="352.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="558.0" y="368.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">0%</text>
+  <line x1="92.0" y1="313.2" x2="558.0" y2="313.2" stroke="#21262d" stroke-width="1.00"/>
+  <text x="84.0" y="317.2" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">-2 t/s</text>
+  <line x1="92.0" y1="261.4" x2="558.0" y2="261.4" stroke="#3fb950" stroke-width="1.40" stroke-dasharray="5,3"/>
+  <text x="84.0" y="265.4" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">+0 t/s</text>
+  <line x1="92.0" y1="209.6" x2="558.0" y2="209.6" stroke="#21262d" stroke-width="1.00"/>
+  <text x="84.0" y="213.6" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">+2 t/s</text>
+  <line x1="92.0" y1="157.9" x2="558.0" y2="157.9" stroke="#21262d" stroke-width="1.00"/>
+  <text x="84.0" y="161.9" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">+4 t/s</text>
+  <text x="325.0" y="392.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="middle">:18081 GPU Throughput Delta vs Solo (%)</text>
+  <line x1="142.9" y1="326.1" x2="271.8" y2="240.2" stroke="#8b949e" stroke-width="1.50" stroke-dasharray="4,4"/>
+  <line x1="271.8" y1="240.2" x2="376.3" y2="166.4" stroke="#8b949e" stroke-width="1.50" stroke-dasharray="4,4"/>
+  <circle cx="142.9" cy="326.1" r="6.0" fill="#f85149" stroke="#0d1117" stroke-width="1.5"/>
+  <text x="153.9" y="330.1" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Unpinned 8P (nice 0, poll 50) (-10.69% GPU)</text>
+  <circle cx="271.8" cy="240.2" r="6.0" fill="#e3b341" stroke="#0d1117" stroke-width="1.5"/>
+  <text x="282.8" y="244.2" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">6P Sidecar (nice 10, poll 0) (-7.37% GPU)</text>
+  <circle cx="376.3" cy="166.4" r="13.0" fill="#3fb950" opacity="0.22"/>
+  <circle cx="376.3" cy="166.4" r="7.5" fill="#3fb950" stroke="#ffffff" stroke-width="2.0"/>
+  <rect x="166.3" y="150.4" width="196.0" height="36.0" rx="6.0" fill="#1c2128" stroke="#3fb950" stroke-width="1.3"/>
+  <text x="176.3" y="165.4" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="700" text-anchor="start">v1.0 P7 + 4P (93% SSE overlap)</text>
+  <text x="176.3" y="179.4" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="9" font-weight="400" text-anchor="start">GPU -4.68% · CPU -1.08% · +3.67 t/s</text>
+  <rect x="602.0" y="72.0" width="294.0" height="334.0" rx="10.0" fill="#161b22" stroke="#30363d" stroke-width="1.0"/>
+  <text x="620.0" y="98.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" text-anchor="start">Verified P7 + 4P Scorecard</text>
+  <text x="620.0" y="115.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Dense 7B (~98% DRAM roof stress)</text>
+  <line x1="620.0" y1="152.0" x2="878.0" y2="152.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="620.0" y="144.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Matched SSE Overlap</text>
+  <text x="878.0" y="144.0" fill="#58a6ff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" text-anchor="end">93%+</text>
+  <line x1="620.0" y1="183.0" x2="878.0" y2="183.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="620.0" y="175.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">GPU (:18081) Delta</text>
+  <text x="878.0" y="175.0" fill="#e3b341" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" text-anchor="end">-4.68%</text>
+  <line x1="620.0" y1="214.0" x2="878.0" y2="214.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="620.0" y="206.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">CPU (:18082) Delta</text>
+  <text x="878.0" y="206.0" fill="#58a6ff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" text-anchor="end">-1.08%</text>
+  <line x1="620.0" y1="245.0" x2="878.0" y2="245.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="620.0" y="237.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Net Gain (Dense 7B)</text>
+  <text x="878.0" y="237.0" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" text-anchor="end">+3.67 tok/s</text>
+  <line x1="620.0" y1="276.0" x2="878.0" y2="276.0" stroke="#21262d" stroke-width="1.00"/>
+  <text x="620.0" y="268.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Swap / Throttles</text>
+  <text x="878.0" y="268.0" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" text-anchor="end">0.00 GiB / 0</text>
+  <rect x="618.0" y="298.0" width="262.0" height="94.0" rx="8.0" fill="#1c2128" stroke="#58a6ff" stroke-width="1.2"/>
+  <text x="630.0" y="320.0" fill="#58a6ff" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="700" text-anchor="start">Why Dense 7B Is the Hard Test</text>
+  <text x="630.0" y="338.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Dense 7B pulls ~98% of DDR4-3200.</text>
+  <text x="630.0" y="355.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Winning +3.67 t/s here unlocks:</text>
+  <text x="630.0" y="376.0" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" text-anchor="start">3B-Active MoE: +30 to +41 tok/s net</text>
+  <text x="26.0" y="436.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Measured via tools/bench_dualbus.py continuous matched-window SSE streaming (:18081 + :18082)</text>
+  <text x="894.0" y="436.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">UsualKettle v1.0 · TrueLine</text>
+</svg>
