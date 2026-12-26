@@ -168,11 +168,19 @@ constexpr uint64_t kq2_matrix_u(int j) {
 // ============================================================================
 // R8K4 AVX2 (Comet Lake / pure-AVX2) implementation
 // ============================================================================
+__attribute__((always_inline, target("avx2,fma,f16c")))
+inline __m256i load12_broadcast_avx2(const uint8_t* p) {
+    const __m128i lo = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p));
+    int32_t hi = 0;
+    std::memcpy(&hi, p + 8, 4);
+    return _mm256_broadcastsi128_si256(_mm_insert_epi32(lo, hi, 2));
+}
+
 __attribute__((target("avx2,fma,f16c")))
 inline __m256i decode_r8k4_kq3s_avx2(const uint8_t* p, __m256i shuf_b) {
     // Expand 3 bit-planes [p0..p3][p4..p7][p8..p11] -> 32 u8 in {0,2,..,14}
     const __m256i bitmask = _mm256_set1_epi64x(static_cast<int64_t>(kBitSel));
-    const __m256i raw = _mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p)));
+    const __m256i raw = load12_broadcast_avx2(p);
     const __m256i r0 = _mm256_shuffle_epi8(raw, shuf_b);
     const __m256i r1 = _mm256_shuffle_epi8(raw, _mm256_add_epi8(shuf_b, _mm256_set1_epi8(4)));
     const __m256i r2 = _mm256_shuffle_epi8(raw, _mm256_add_epi8(shuf_b, _mm256_set1_epi8(8)));
@@ -185,7 +193,7 @@ inline __m256i decode_r8k4_kq3s_avx2(const uint8_t* p, __m256i shuf_b) {
 __attribute__((target("avx2,fma,f16c")))
 inline __m256i decode_r8k4_kq3c_avx2(const uint8_t* p, __m256i shuf_b, __m256i lut_c) {
     const __m256i bitmask = _mm256_set1_epi64x(static_cast<int64_t>(kBitSel));
-    const __m256i raw = _mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p)));
+    const __m256i raw = load12_broadcast_avx2(p);
     const __m256i r0 = _mm256_shuffle_epi8(raw, shuf_b);
     const __m256i r1 = _mm256_shuffle_epi8(raw, _mm256_add_epi8(shuf_b, _mm256_set1_epi8(4)));
     const __m256i r2 = _mm256_shuffle_epi8(raw, _mm256_add_epi8(shuf_b, _mm256_set1_epi8(8)));
@@ -305,6 +313,14 @@ inline __m256i kq3_shufctl_u_map(const int8_t src[8]) {
     return _mm256_load_si256(reinterpret_cast<const __m256i*>(c));
 }
 
+__attribute__((always_inline, target("avx2,fma,f16c,avxvnni,gfni")))
+inline __m256i load12_broadcast_gfni(const uint8_t* p) {
+    const __m128i lo = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p));
+    int32_t hi = 0;
+    std::memcpy(&hi, p + 8, 4);
+    return _mm256_broadcastsi128_si256(_mm_insert_epi32(lo, hi, 2));
+}
+
 struct DecKQ3S {
     static constexpr size_t STEP = 12;
     __m256i ctl, sel;
@@ -316,7 +332,7 @@ struct DecKQ3S {
     }
     __attribute__((always_inline, target("avx2,fma,f16c,avxvnni,gfni")))
     static __m256i dec(const DecKQ3S& d, const uint8_t* p) {
-        const __m256i raw = _mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p)));
+        const __m256i raw = load12_broadcast_gfni(p);
         return _mm256_gf2p8affine_epi64_epi8(d.sel, _mm256_shuffle_epi8(raw, d.ctl), 0x00);
     }
 };
@@ -332,7 +348,7 @@ struct DecKQ3C {
     }
     __attribute__((always_inline, target("avx2,fma,f16c,avxvnni,gfni")))
     static __m256i dec(const DecKQ3C& d, const uint8_t* p) {
-        const __m256i raw = _mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p)));
+        const __m256i raw = load12_broadcast_gfni(p);
         return _mm256_gf2p8affine_epi64_epi8(d.sel, _mm256_shuffle_epi8(raw, d.ctl), 0x45);
     }
 };

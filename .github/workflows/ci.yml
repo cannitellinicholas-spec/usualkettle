@@ -156,6 +156,8 @@ jobs:
           PY
 
       - name: Execute Comet Lake Non-SIGILL Gate on Emulated Skylake-Client (No GFNI / No VNNI / No WAITPKG)
+        env:
+          KETTLE_CI_RELAX_TIMING: "1"
         run: |
           for bin in test_kettle_tune test_kettle_engine test_kettle_spec test_kettle_exotic test_kettle_uring test_kettle_coop test_kettle_kv_attn test_kettle_kv_qjl test_kettle_twostage_head; do
             echo "=== QEMU Skylake-Client: $bin ==="
@@ -219,6 +221,8 @@ jobs:
             --out-md /tmp/REDDIT_TABLE.md
 
       - name: Execute Live Raptor Lake GFNI + VEX AVX-VNNI Dispatched Kernels (AVX-512 Off)
+        env:
+          KETTLE_CI_RELAX_TIMING: "1"
         run: |
           for bin in test_kettle_engine test_kettle_exotic test_kettle_kv_attn; do
             echo "=== QEMU Raptor Lake ISA (Skylake-Client,+gfni,+avx-vnni, no AVX-512): $bin ==="
@@ -315,7 +319,8 @@ jobs:
       - name: Run CTest Suite & TrueLine Smoke Probe (macOS x86_64)
         run: |
           ctest --test-dir build-macos-x86_64 --output-on-failure
-          ./build-macos-x86_64/kettle-tune --quick --out -
+          # Shared macos-15-intel runners can idle above 82 C, so probe hardware without thermal-gated sweeps
+          ./build-macos-x86_64/kettle-tune --no-bench --out -
 
   python-tools:
     name: Python Tools (Zero-Dep Stdlib & SVG/Router Gate)

@@ -173,17 +173,21 @@ static inline __attribute__((always_inline)) __m256i unpack_q4_32_u8(const uint8
 
 // Exact bit-for-bit match to UsualKettle KQ3Block/KQ3_64Block planar packing
 static inline __attribute__((always_inline)) __m256i unpack_kq3_32_u8(const uint8_t* lo2, const uint8_t* hi1) {
-    const __m256i v_lo  = _mm256_set1_epi64x(*reinterpret_cast<const long long*>(lo2));
+    int64_t lo_i64 = 0;
+    int32_t hi_i32 = 0;
+    std::memcpy(&lo_i64, lo2, sizeof(lo_i64));
+    std::memcpy(&hi_i32, hi1, sizeof(hi_i32));
+    const __m256i v_lo  = _mm256_set1_epi64x(lo_i64);
     const __m256i sh_lo = _mm256_setr_epi64x(0, 2, 4, 6);
     __m256i lo_u8 = _mm256_and_si256(_mm256_srlv_epi64(v_lo, sh_lo), _mm256_set1_epi8(0x03));
 #if defined(__GFNI__)
-    __m256i z = _mm256_cvtepu8_epi64(_mm_cvtsi32_si128(*reinterpret_cast<const int*>(hi1)));
+    __m256i z = _mm256_cvtepu8_epi64(_mm_cvtsi32_si128(hi_i32));
     __m256i A = _mm256_slli_epi64(z, 40);
     __m256i hi_u8 = _mm256_gf2p8affine_epi64_epi8(
         _mm256_set1_epi64x(static_cast<long long>(0x8040201008040201ULL)), A, 0);
 #else
     // 5-uop Comet Lake GFNI-free unpack_hi1_to_bit2_cml
-    __m256i b = _mm256_set1_epi32(*reinterpret_cast<const int*>(hi1));
+    __m256i b = _mm256_set1_epi32(hi_i32);
     const __m256i shuf = _mm256_setr_epi8(
         0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1, 2,2,2,2,2,2,2,2, 3,3,3,3,3,3,3,3);
     const __m256i bmask = _mm256_setr_epi8(
@@ -214,7 +218,9 @@ static inline void dequant_kq2_128_f32(const KQ2_128Block& blk, float* dst128) {
     const __m256i sh_lo = _mm256_setr_epi64x(0, 2, 4, 6);
     const __m256i m3 = _mm256_set1_epi8(0x03);
     for (int sub = 0; sub < 4; ++sub) {
-        __m256i raw  = _mm256_set1_epi64x(*reinterpret_cast<const long long*>(blk.qs + sub * 8));
+        int64_t raw_i64 = 0;
+        std::memcpy(&raw_i64, blk.qs + sub * 8, sizeof(raw_i64));
+        __m256i raw  = _mm256_set1_epi64x(raw_i64);
         __m256i s8   = _mm256_shuffle_epi8(lut, _mm256_and_si256(_mm256_srlv_epi64(raw, sh_lo), m3));
         __m128i lo16 = _mm256_castsi256_si128(s8);
         __m128i hi16 = _mm256_extracti128_si256(s8, 1);
