@@ -1,0 +1,41 @@
+# Example systemd unit for running UsualKettle as a locked-down CPU sidecar
+# alongside a GPU llama-server instance on a 32 GB workstation.
+#
+# Install:
+#   sudo cp configs/usualkettle.service.example /etc/systemd/system/usualkettle.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now usualkettle.service
+#
+# Replace paths, CPUAffinity, user, and speculative decoding flags for your host:
+#   - GFNI + AVX-VNNI host (e.g. Alder Lake / Raptor Lake) with MTP model:
+#       --spec-type draft-mtp --spec-draft-n-max 3
+#   - Pure AVX2 host (e.g. Comet Lake):
+#       --spec-type kettle-sam --spec-kettle-sam-n-max 8 --spec-kettle-sam-adaptive --spec-kettle-sam-snap-mod4
+#       (Avoid KLAT_E8_128 on pure AVX2 hosts without GFNI.)
+
+[Unit]
+Description=UsualKettle CPU Sidecar (:18082)
+After=network.target
+
+[Service]
+Type=simple
+User=llm
+Environment="KETTLE_TWOSTAGE_HEAD=1"
+Environment="KETTLE_TWOSTAGE_HEAD_HOT_ROWS=32768"
+Environment="KETTLE_TWOSTAGE_HEAD_STATS=1"
+Environment="KETTLE_MMID_PAD2=1"
+Environment="KETTLE_MMID_BLOCK2=1"
+ExecStart=/path/to/usualkettle-llama/build/bin/llama-server \
+  -m /path/to/models/model-kq3s64.gguf \
+  --host 127.0.0.1 --port 18082 -ngl 0 -np 1 -c 32768 -t 4 -tb 7 \
+  -fa on --cache-type-k q4_0 --cache-type-v q4_0 --poll 0 --jinja \
+  --spec-type draft-mtp --spec-draft-n-max 3
+CPUAffinity=0 2 4 6 8 10 12
+Nice=15
+MemoryHigh=20G
+MemoryMax=23G
+MemorySwapMax=0
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
