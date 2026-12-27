@@ -260,3 +260,83 @@ All runs executed concurrently with the primary 30B MoE INT4 `Q4_K` GPU server (
 2. **Accepted — `tools/kettle_cli.py` Doctor Check #10:** Warns when live `:18081` `llama-server` lacks `--backend-sampling` (`selftest`: `6/6` OK).
 3. **Falsified — Unweighted `KQ3S_64` MSE Shrink Search (`ggml-quants.c`):** On `Cascade-3 M1.2_q50` (`8×512`), unweighted shrink `alpha ∈ [0.60, 1.02]` clipped heavy-tailed MoE `ffn_down_exps` outliers (`10.9460 → 13.7447` `f16` KV; `12.1075 → 16.0780` `q4_0` KV). **Fix:** Strictly gated MSE+ALS shrink on `quant_weights != NULL` (imatrix only), preserving `amax / 3.5f` otherwise.
 4. **Falsified — Unrotated `KQ3S_64` Stage-1 Output Head (`kettle-twostage-head.cpp`):** On Comet Lake `Qwen2.5-7B`, unrotated `KQ3S_64` Stage-1 triggered `63.27%` fallbacks (`16.281 ms`, `7.09 t/s`) vs WHT-64 `e8` (`0.00%` fallbacks, `10.173 ms`, `7.39 t/s`). **Fix:** Retained WHT-64 `e8` default for `K % 128 == 0`, while keeping `K % 64 == 0` relaxation for non-128 heads.
+
+---
+
+## 12. Neutrino-2 Cross-Pollination: All 5 Findings + V10.1 `BLOCK=2/3` on DDR4-3200 x86
+
+Evaluated all five transferable optimizations from the Neutrino-2 RDNA1 project plus the V10.1 `BLOCK=2/3` speculative-verify insight across **Host A** (`i9-13900KF`, DDR4-3200, GFNI+AVX-VNNI, `37.92 GB/s`, 4 P-core threads) and **Host B** (`i9-10900`, DDR4-3200, pure AVX2, `43.78 GB/s`, 4 threads), both running concurrent RTX 3090 `30B MoE INT4 Q4_K` with `q4_0` KV on both sides. Full machine-readable results: [`research/neutrino2-5findings-cpu-eval.json`](../research/neutrino2-5findings-cpu-eval.json); patch: [`patches/usualkettle-neutrino2-upgrades.patch`](../patches/usualkettle-neutrino2-upgrades.patch).
+
+### 12.1 Finding #1B — Per-Expert Variable-Rate `tb_index[128]` Cold DDR4 MoE Microbenchmark
+
+`L=16` (scaled to 40L equiv), `E=128`, `K=2048`, `N=512`, `top-8`, Zipf `α=1.1`, `4` threads, `T=48` tokens:
+
+| Layout | `bpw_eff` | Arena | Host A (GFNI) `ms/tok` (`GB/s`, `t/s`) | Host B (pure AVX2) `ms/tok` (`GB/s`, `t/s`) |
+|---|---:|---:|---:|---:|
+| `uniform_KQ3S_64` | 3.250 | 2496 MB | `14.17 ms` (`28.85`, `70.55`) | `16.15 ms` (`25.32`, `61.91`) |
+| `tb_index_hot_KQ3S16_E8_48_KQ2_64` | 2.793 | 1740 MB | `11.85 ms` (`29.66`, `84.40`, `+19.6%`) | — |
+| `tb_index_rare_KQ3S96_hot_E8_32` | 2.420 | 2280 MB | `10.33 ms` (`29.49`, `96.84`, **`+37.2%`**) | — |
+| `tb_index_mixed_downKQ3S_hotE8_coldKQ2` | 2.402 | 1704 MB | `9.99 ms` (`30.24`, `100.06`, **`+41.8%`**) | — |
+| `uniform_KLAT_E8_128` | 2.125 | 1632 MB | `8.68 ms` (`30.81`, `115.23`, `+63.3%`) | `18.57 ms` (`14.40`, `53.85`, **`-13.0%`**) |
+| `uniform_KQ2_128S` | 2.125 | 1632 MB | `7.79 ms` (`34.33`, `128.40`, `+81.9%`) | `10.87 ms` (`24.59`, `91.98`, **`+48.6%`**) |
+
+**ISA Takeaway:** Host B (pure AVX2, no GFNI) must **never** use `KLAT_E8_128` (`-13%` slower than `KQ3S_64`). On GFNI Host A, protecting 75% of rare specialists in `KQ3S_64` while keeping the 32 hottest experts in `KLAT_E8_128` yields **`+37.2%`** throughput at only `2.420 bpw` effective DRAM traffic.
+
+### 12.2 Finding #2 — Frequency-Tiered `Hot-32K E8 + Tail 1-bit WHT-64` Stage-1 Output Head
+
+Offline geometry on `KAT-Coder` `output.weight` (`K=2048, V=248,320`) falsified 64-row block centroids in high dimension (`radius/||w|| = 1.180` contiguous, `0.970` cosine-clustered). Replacing the tail rows `[32768..V-1)` with **1-bit WHT-64 sign-packed pure-AVX2** (`(i8+128) & mask + vpsadbw + precomputed popcnt`, per-row L1 scale, `||e||/||w|| = 0.603`) cut Stage-1 DRAM **`128.83 → 71.27 MB` (`-44.7%`)**:
+
+| Host / Run | Flat E8 (`HOT=0`) | Tiered `HOT=32768` | Delta / Parity |
+|---|---|---|---|
+| Host A `KAT-Coder` 64-tok greedy | `4.000 ms`, `10.43 t/s` (`0.00%` fb) | **`2.585 ms`**, **`10.83 t/s`** (`0.00%` fb) | **`-35.4%` head**, **BYTE-EXACT vs `HEAD=0` (`9.70 t/s`)** |
+| Host A `all_e8_n3` (`draft-mtp n_max=3`) | `4.298 ms`, `22.27 c/s` (`0.00%` fb) | **`2.823 ms`**, **`24.76 c/s`** (`0.00%` fb) | **`+11.2%` E2E** (`HOT=16384`: `66.89 MB`, `2.930 ms`, `24.42 c/s`) |
+| Host B `Cyber-Tiel` `kettle-sam n_max=8` | `8.889 ms`, `14.21 c/s` (`0.00%` fb) | **`4.194 ms`**, `13.94 c/s` (`0.00%` fb) | **`-52.8%` head (`2.12×`)** |
+| Host B `Cyber-Tiel` `draft-mtp n_max=3` | `8.814 ms`, `14.27 c/s` (`0.00%` fb) | **`4.116 ms`**, **`17.42 c/s`** (`0.00%` fb) | **`-53.3%` head (`2.14×`), `+22.1%` E2E** |
+
+*(Activated via `KETTLE_TWOSTAGE_HEAD=1 KETTLE_TWOSTAGE_HEAD_HOT_ROWS=32768`; default `0` preserves legacy flat E8.)*
+
+### 12.3 Finding #3 — Native 1-Layer `draft-mtp` on `KAT-Coder-V2.5-Dev-MTP`
+
+Quantized from `KAT-Coder-V2.5-Dev-MTP-APEX-i-quality-v2.gguf` (`19.70 GiB`, `qwen35moe 41L`, `nextn_predict_layers=1`) using exact 383-rule `--tensor-type-file` manifests preserving `blk.40.nextn.*`, `output.weight`, `token_embd.weight`, attn/SSM, and `shexp` at source precision:
+
+| Host | Model | Size | Spec Config | `gen_tps` | `pp_tps` | Accept (mean len) | `head_ms` (`fb%`) |
+|---|---|---:|---|---:|---:|---|---:|
+| Host A | Stock `MTP-APEX` | 19.70 GiB | `kettle-sam n_max=8` | `12.30` | `18.45` | `39.1%` (`2.17`) | `2.551` (`0.00%`) |
+| Host A | Stock `MTP-APEX` | 19.70 GiB | `draft-mtp n_max=3` | `17.56` | `16.65` | `59.3%` (`2.77`) | `2.459` (`0.00%`) |
+| Host A | `kat-coder-v25-mtp-kq3s64` | 14.95 GiB | `draft-mtp n_max=3` | `18.93` | `119.26` | `44.3%` (`2.33`) | `2.783` (`0.78%`) |
+| Host A | `kat-coder-v25-mtp-mixed-e8` | 12.53 GiB | `draft-mtp n_max=3` | `22.23` | `124.64` | `54.9%` (`2.65`) | `2.965` (`0.00%`) |
+| Host A | `kat-coder-v25-mtp-mixed-e8` | 12.53 GiB | `draft-mtp n_max=4` | `21.81` | `130.93` | `49.1%` (`2.97`) | `2.736` (`0.00%`) |
+| Host A | `kat-coder-v25-mtp-all-e8` | 10.63 GiB | `draft-mtp n_max=3` | **`24.76`** | `135.95` | `58.1%` (`2.74`) | `2.823` (`0.00%`) |
+| Host B | `Cyber-Tiel-35B-KQ3S64` | 14.05 GiB | `draft-mtp n_max=3` (`b2=1`) | **`17.98`** | `93.76` | `55.6%` (`2.66`) | `4.099` (`0.00%`) |
+| Host B | `kat-coder-v25-mtp-kq3s64` | 14.95 GiB | `draft-mtp n_max=2` (`b2=1`) | **`17.21`** | `47.80` | `63.7%` (`2.27`) | `4.194` (`0.00%`) |
+| Host B | `kat-coder-v25-mtp-kq3s64` | 14.95 GiB | `draft-mtp n_max=1` (`b2=1`) | `17.04` | `78.55` | `82.7%` (`1.83`) | `4.268` (`0.00%`) |
+| Host B | `kat-coder-v25-mtp-kq2-128s` | 10.63 GiB | `draft-mtp n_max=2` | `6.76` *(FALSIFIED)* | `88.28` | `0.0%` (`1.00`) | `11.688` (`60.02%`) |
+
+*(Unrotated 2-bit `KQ2_128S` collapsed completely at `2.125 bpw` (`0.0%` MTP accept, `60.02%` head fallbacks), whereas WHT-64 `KLAT_E8_128` at the exact same `2.125 bpw` retained `58.1%` accept and `0.00%` fallbacks.)*
+
+### 12.4 Finding #4 — Fused Low-Rank `EoRA` FP16 Residual (`ffn_down_exps`) — **FALSIFIED**
+
+Individual MoE expert matrices have flat singular spectra (`s0/s16 = 1.51–2.08`; top-16 energy holds only `6.5–15.7%`):
+- **`Cascade-3 Q8_0` (`blk.15,29`, `K=1856, M=2688`):** `r=16` costs `+0.233 bpw` for only `+0.28–0.33 dB` SQNR (`r=32`: `+0.466 bpw` for `+0.47–0.54 dB`).
+- **`KAT-Coder Q6_K` (`blk.0,39`, `K=512, M=2048`):** `r=16` costs `+0.625 bpw` for only `+0.56–0.74 dB` SQNR (`r=32`: `+1.250 bpw` for `+0.96–1.35 dB`).
+- **Latency overhead (`bench-kettle-eora-fuse`, 4 threads):** Host A `+13.8%` (`r=16`) / `+16.2%` (`r=32`); Host B `+11.3%` (`r=16`) / `+21.4%` (`r=32`).
+- **Bonus discovery:** On `KAT-Coder blk.0.ffn_down_exps` (`Q6_K`), unrotated `KQ3S_64` (`3.25 bpw`) scored `8.55 dB` (`+2.06 dB` MSE-shrink → `10.61 dB`), while WHT-64 `KLAT_E8_128` (`2.125 bpw`, 35% smaller) scored **`10.76 dB` (`+2.21 dB` over baseline `KQ3S_64`)**.
+
+### 12.5 Findings #5 & #5B — `KETTLE_MMID_PAD2` + Neutrino-2 V10.1 `BLOCK=2/3` Zero-Repack Kernel
+
+- **`KETTLE_MMID_PAD2` (`cne1 ∈ {2,3}` expert-grouped batching, byte-exact on `Cascade-3`):** Host A `pp4` `28.62 → 30.58` (**`+6.8%`**), `pp8` `39.19 → 43.37` (**`+10.7%`**), `pp16` `50.02 → 54.71` (**`+9.4%`**); `all_e8_n3` E2E `24.15 → 24.76 c/s` (**`+2.5%`**).
+- **`KETTLE_MMID_BLOCK2` (zero-repack, zero-barrier `ggml_gemv_nb_kq3s_64_4x4_q8_1` + passing `n_valid` to `KLAT_E8` `NB=2/3`):** Passed `test-kettle-repack` (`fail=0`) and **`30/30` bit-exact** parity (`max_abs=0.000e+00`, `nmse=0.000e+00`) on **both** Host A (GFNI+VNNI) and Host B (pure AVX2).
+  - Host A `KQ3S_64 n_max=3`: `19.10 → 19.18 c/s` (`+0.4%`); `all_e8_n3`: `24.00 → 23.65 c/s` (noise — DDR4-bound).
+  - **Host B (pure AVX2) `KQ3S_64 n_max=3`: `14.55 → 14.91 c/s` (`+2.5%`); `Cyber-Tiel n_max=3`: `17.42 → 17.98 c/s` (`+3.2%`).**
+
+### 12.6 `OpenCode xhigh` 3-Task Agentic Evaluation & Concurrent GPU Coexistence (`q4_0` KV Both Sides)
+
+| Host | Config | Size | Pass | `task_a` | `task_b` | `task_c` | Total Time | Conc CPU `c/s` | GPU Dip |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Host A | Baseline `Q3_K_M` + `kettle-sam n_max=8` | 15.10 GiB | `3/3` | 188.34s | 190.82s | 123.72s | 502.88s | `15.24` | `-0.11%` |
+| Host A | `kat-coder-v25-mtp-all-e8` (`n_max=3`) | 10.63 GiB | `2/3` | 149.15s | 279.90s | TO (300s) | — | `19.81` | `+2.80%` |
+| Host A | `kat-coder-v25-mtp-mixed-e8` (`n_max=3`) | 12.53 GiB | `2/3` | 139.21s | TO (300s) | 147.13s | — | `20.09` | `+0.86%` |
+| **Host A** | **`kat-coder-v25-mtp-kq3s64` (`n_max=3`)** | **14.95 GiB** | **`3/3` ★** | **147.96s** | **86.09s** | **119.27s** | **353.32s (-29.7%)** | **`19.88` (+30.4%)** | **`-0.25%`** |
+| Host B | `kat-coder-v25-mtp-kq3s64` (`n_max=2`) | 14.95 GiB | `1/3` | TO (300s) | 300.02s(P) | TO (300s) | — | `15.86` | `+4.41%` |
+
+*(Host B agent head telemetry over `16,233` real OpenCode tokens: `16,119` certified, `0.70%` fallbacks, **`4.412 ms` mean head** — half of flat E8's `8.814 ms` — peak temp **`42°C`**. Production defaults: Host A promoted to **`kat-coder-v25-mtp-kq3s64` + `draft-mtp n_max=3`**; Host B retains **`KAT-Coder-V2.5-Dev-Q3_K_M` + `kettle-sam n_max=8`** upgraded with `HOT=32768`, `PAD2=1`, `BLOCK2=1`.)*

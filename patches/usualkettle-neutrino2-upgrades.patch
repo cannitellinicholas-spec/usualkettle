@@ -1,0 +1,1078 @@
+diff --git a/ggml/src/ggml-cpu/arch/x86/kettle-repack.cpp b/ggml/src/ggml-cpu/arch/x86/kettle-repack.cpp
+index 19840cf..cb218da 100644
+--- a/ggml/src/ggml-cpu/arch/x86/kettle-repack.cpp
++++ b/ggml/src/ggml-cpu/arch/x86/kettle-repack.cpp
+@@ -782,7 +782,7 @@ static void gemv_kq3s_64_r4k4_avx2(int n, float * GGML_RESTRICT s, size_t bs,
+                     _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p1[b].d))));
+                 for (int h = 0; h < 2; ++h) {
+                     const int64_t ib = b * 2 + h;
+-                    __m256i acc = _mm256_setzero_si256();
++                    __m256i acc16 = _mm256_setzero_si256();
+                     for (int g = h * 2; g < h * 2 + 2; ++g) {
+                         const __m256i p2 = _mm256_set_m128i(
+                             _mm_loadu_si128(reinterpret_cast<const __m128i *>(p1[b].lo2 + g * 16)),
+@@ -796,10 +796,11 @@ static void gemv_kq3s_64_r4k4_avx2(int n, float * GGML_RESTRICT s, size_t bs,
+                             const __m256i w  = _mm256_or_si256(lo, r4k4_hi1_to_bit2_avx2(hp, shuf_rep, bitmask));
+                             int32_t xv;
+                             std::memcpy(&xv, xp + k4 * 4, 4);
+-                            acc = _mm256_add_epi32(acc, _mm256_madd_epi16(_mm256_maddubs_epi16(w, _mm256_set1_epi32(xv)), one16));
++                            acc16 = _mm256_add_epi16(acc16, _mm256_maddubs_epi16(w, _mm256_set1_epi32(xv)));
+                             hp  = _mm256_srli_epi64(hp, 16);
+                         }
+                     }
++                    const __m256i acc = _mm256_madd_epi16(acc16, one16);
+                     const int32_t xsum = use_stack_sum ? xsum_stack[ib] : sum_i8_32_avx2(a_ptr[ib].qs);
+                     const float xd = GGML_CPU_FP16_TO_FP32(a_ptr[ib].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d);
+                     f = _mm256_fmadd_ps(_mm256_sub_ps(_mm256_cvtepi32_ps(acc), _mm256_set1_ps(3.5f * static_cast<float>(xsum))),
+@@ -817,7 +818,7 @@ static void gemv_kq3s_64_r4k4_avx2(int n, float * GGML_RESTRICT s, size_t bs,
+                 const __m128 wd = _mm_cvtph_ps(_mm_loadl_epi64(reinterpret_cast<const __m128i *>(pq[b].d)));
+                 for (int h = 0; h < 2; ++h) {
+                     const int64_t ib = b * 2 + h;
+-                    __m128i acc = _mm_setzero_si128();
++                    __m128i acc16 = _mm_setzero_si128();
+                     for (int g = h * 2; g < h * 2 + 2; ++g) {
+                         const __m128i p2 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(pq[b].lo2 + g * 16));
+                         const uint8_t * hp = pq[b].hi1 + g * 8;
+@@ -829,9 +830,10 @@ static void gemv_kq3s_64_r4k4_avx2(int n, float * GGML_RESTRICT s, size_t bs,
+                             const __m128i w  = _mm_or_si128(lo, r4k4_hi1_to_bit2_avx2_128(hv, shuf_rep_128, bitmask_128));
+                             int32_t xv;
+                             std::memcpy(&xv, xp + k4 * 4, 4);
+-                            acc = _mm_add_epi32(acc, _mm_madd_epi16(_mm_maddubs_epi16(w, _mm_set1_epi32(xv)), one16_128));
++                            acc16 = _mm_add_epi16(acc16, _mm_maddubs_epi16(w, _mm_set1_epi32(xv)));
+                         }
+                     }
++                    const __m128i acc = _mm_madd_epi16(acc16, one16_128);
+                     const int32_t xsum = use_stack_sum ? xsum_stack[ib] : sum_i8_32_avx2(a_ptr[ib].qs);
+                     const float xd = GGML_CPU_FP16_TO_FP32(a_ptr[ib].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d);
+                     f = _mm_fmadd_ps(_mm_sub_ps(_mm_cvtepi32_ps(acc), _mm_set1_ps(3.5f * static_cast<float>(xsum))),
+@@ -877,7 +879,7 @@ static void gemm_kq3s_64_r4k4_avx2(int n, float * GGML_RESTRICT s, size_t bs,
+                     _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p1[b].d))));
+                 for (int h = 0; h < 2; ++h) {
+                     const block_q8_1x4 & ab = a_ptr[b * 2 + h];
+-                    __m256i i0 = _mm256_setzero_si256(), i1 = i0, i2 = i0, i3 = i0;
++                    __m256i s0 = _mm256_setzero_si256(), s1 = s0, s2 = s0, s3 = s0;
+                     for (int g = h * 2; g < h * 2 + 2; ++g) {
+                         const __m256i p2 = _mm256_set_m128i(
+                             _mm_loadu_si128(reinterpret_cast<const __m128i *>(p1[b].lo2 + g * 16)),
+@@ -892,13 +894,17 @@ static void gemm_kq3s_64_r4k4_avx2(int n, float * GGML_RESTRICT s, size_t bs,
+                             int32_t x0, x1, x2, x3;
+                             std::memcpy(&x0, xp + k4 * 16 +  0, 4); std::memcpy(&x1, xp + k4 * 16 +  4, 4);
+                             std::memcpy(&x2, xp + k4 * 16 +  8, 4); std::memcpy(&x3, xp + k4 * 16 + 12, 4);
+-                            i0 = _mm256_add_epi32(i0, _mm256_madd_epi16(_mm256_maddubs_epi16(w, _mm256_set1_epi32(x0)), one16));
+-                            i1 = _mm256_add_epi32(i1, _mm256_madd_epi16(_mm256_maddubs_epi16(w, _mm256_set1_epi32(x1)), one16));
+-                            i2 = _mm256_add_epi32(i2, _mm256_madd_epi16(_mm256_maddubs_epi16(w, _mm256_set1_epi32(x2)), one16));
+-                            i3 = _mm256_add_epi32(i3, _mm256_madd_epi16(_mm256_maddubs_epi16(w, _mm256_set1_epi32(x3)), one16));
++                            s0 = _mm256_add_epi16(s0, _mm256_maddubs_epi16(w, _mm256_set1_epi32(x0)));
++                            s1 = _mm256_add_epi16(s1, _mm256_maddubs_epi16(w, _mm256_set1_epi32(x1)));
++                            s2 = _mm256_add_epi16(s2, _mm256_maddubs_epi16(w, _mm256_set1_epi32(x2)));
++                            s3 = _mm256_add_epi16(s3, _mm256_maddubs_epi16(w, _mm256_set1_epi32(x3)));
+                             hp = _mm256_srli_epi64(hp, 16);
+                         }
+                     }
++                    const __m256i i0 = _mm256_madd_epi16(s0, one16);
++                    const __m256i i1 = _mm256_madd_epi16(s1, one16);
++                    const __m256i i2 = _mm256_madd_epi16(s2, one16);
++                    const __m256i i3 = _mm256_madd_epi16(s3, one16);
+                     const __m256i accs[4] = { i0, i1, i2, i3 };
+                     for (int t = 0; t < 4; ++t) {
+                         const float xd = GGML_CPU_FP16_TO_FP32(ab.d[t]);
+@@ -918,7 +924,7 @@ static void gemm_kq3s_64_r4k4_avx2(int n, float * GGML_RESTRICT s, size_t bs,
+                 const __m128 wd = _mm_cvtph_ps(_mm_loadl_epi64(reinterpret_cast<const __m128i *>(pq[b].d)));
+                 for (int h = 0; h < 2; ++h) {
+                     const block_q8_1x4 & ab = a_ptr[b * 2 + h];
+-                    __m128i i0 = _mm_setzero_si128(), i1 = i0, i2 = i0, i3 = i0;
++                    __m128i s0 = _mm_setzero_si128(), s1 = s0, s2 = s0, s3 = s0;
+                     for (int g = h * 2; g < h * 2 + 2; ++g) {
+                         const __m128i p2 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(pq[b].lo2 + g * 16));
+                         const uint8_t * hp = pq[b].hi1 + g * 8;
+@@ -931,12 +937,16 @@ static void gemm_kq3s_64_r4k4_avx2(int n, float * GGML_RESTRICT s, size_t bs,
+                             int32_t x0, x1, x2, x3;
+                             std::memcpy(&x0, xp + k4 * 16 +  0, 4); std::memcpy(&x1, xp + k4 * 16 +  4, 4);
+                             std::memcpy(&x2, xp + k4 * 16 +  8, 4); std::memcpy(&x3, xp + k4 * 16 + 12, 4);
+-                            i0 = _mm_add_epi32(i0, _mm_madd_epi16(_mm_maddubs_epi16(w, _mm_set1_epi32(x0)), one16_128));
+-                            i1 = _mm_add_epi32(i1, _mm_madd_epi16(_mm_maddubs_epi16(w, _mm_set1_epi32(x1)), one16_128));
+-                            i2 = _mm_add_epi32(i2, _mm_madd_epi16(_mm_maddubs_epi16(w, _mm_set1_epi32(x2)), one16_128));
+-                            i3 = _mm_add_epi32(i3, _mm_madd_epi16(_mm_maddubs_epi16(w, _mm_set1_epi32(x3)), one16_128));
++                            s0 = _mm_add_epi16(s0, _mm_maddubs_epi16(w, _mm_set1_epi32(x0)));
++                            s1 = _mm_add_epi16(s1, _mm_maddubs_epi16(w, _mm_set1_epi32(x1)));
++                            s2 = _mm_add_epi16(s2, _mm_maddubs_epi16(w, _mm_set1_epi32(x2)));
++                            s3 = _mm_add_epi16(s3, _mm_maddubs_epi16(w, _mm_set1_epi32(x3)));
+                         }
+                     }
++                    const __m128i i0 = _mm_madd_epi16(s0, one16_128);
++                    const __m128i i1 = _mm_madd_epi16(s1, one16_128);
++                    const __m128i i2 = _mm_madd_epi16(s2, one16_128);
++                    const __m128i i3 = _mm_madd_epi16(s3, one16_128);
+                     f0 = _mm_fmadd_ps(_mm_sub_ps(_mm_cvtepi32_ps(i0), _mm_set1_ps(3.5f * static_cast<float>(ab.sum[0]))), _mm_mul_ps(wd, _mm_set1_ps(GGML_CPU_FP16_TO_FP32(ab.d[0]))), f0);
+                     f1 = _mm_fmadd_ps(_mm_sub_ps(_mm_cvtepi32_ps(i1), _mm_set1_ps(3.5f * static_cast<float>(ab.sum[1]))), _mm_mul_ps(wd, _mm_set1_ps(GGML_CPU_FP16_TO_FP32(ab.d[1]))), f1);
+                     f2 = _mm_fmadd_ps(_mm_sub_ps(_mm_cvtepi32_ps(i2), _mm_set1_ps(3.5f * static_cast<float>(ab.sum[2]))), _mm_mul_ps(wd, _mm_set1_ps(GGML_CPU_FP16_TO_FP32(ab.d[2]))), f2);
+@@ -1948,6 +1958,258 @@ static void kettle_gemm_pad4_tail_dispatch(
+ 
+ #include "kettle-e8-r8k4.h"
+ 
++
++// ============================================================================
++// 1b. KQ3S_64 Native NB=2/3 Zero-Repack Kernels (Neutrino-2 V10.1 BLOCK=2 Twin)
++//     Decode R8 weights ONCE per K-block and accumulate directly across NB tokens
++//     with only NB YMM accumulators (zero block_q8_1x4 repack, zero extra barrier).
++// ============================================================================
++
++#if KETTLE_CAN_TARGET_GFNI_VNNI
++template <int NB>
++__attribute__((target("avx2,fma,f16c,avxvnni,gfni")))
++static void gemv_nb_kq3s_64_r4k4_gfni(int n, float * const * s_ptrs,
++                                      const block_kq3s_64x4 * GGML_RESTRICT b_start,
++                                      const block_q8_1 * const * a_ptrs, int nc) {
++    const int64_t nb_w = n / QK_KQ3S_64;
++    const int64_t nb_a = n / QK8_1;
++    const int64_t nq   = nc / 4;
++    const bool on_ecore = kettle_running_on_ecore();
++    const bool do_nta   = kettle_repack_use_nta();
++
++    const __m128i mask_03_128 = _mm_set1_epi8(0x03);
++    const __m128i X_id128     = _mm_set1_epi64x(static_cast<int64_t>(kBitSel));
++    const __m256i mask_03_256 = _mm256_set1_epi8(0x03);
++    const __m256i X_id256     = _mm256_set1_epi64x(static_cast<int64_t>(kBitSel));
++    const __m256i shuf_h0     = _mm256_setr_epi8(
++        -1,-1,-1,-1,-1, 0,-1,-1, -1,-1,-1,-1,-1, 1,-1,-1,
++        -1,-1,-1,-1,-1, 0,-1,-1, -1,-1,-1,-1,-1, 1,-1,-1);
++
++    int32_t xsum_stack[NB][1024];
++    float   xd_stack[NB][1024];
++    const bool use_stack = (nb_a <= 1024);
++    if (use_stack) {
++        for (int t = 0; t < NB; ++t) {
++            for (int64_t ib = 0; ib < nb_a; ++ib) {
++                xsum_stack[t][ib] = sum_i8_32_avx2(a_ptrs[t][ib].qs);
++                xd_stack[t][ib]   = GGML_CPU_FP16_TO_FP32(a_ptrs[t][ib].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d);
++            }
++        }
++    }
++
++    int64_t q = 0;
++    if (!on_ecore) {
++        for (; q + 1 < nq; q += 2) {
++            kettle_gpu_gate_poll_fast();
++            const block_kq3s_64x4 * p0 = b_start + (q + 0) * nb_w;
++            const block_kq3s_64x4 * p1 = b_start + (q + 1) * nb_w;
++            __m256 f[NB];
++            for (int t = 0; t < NB; ++t) { f[t] = _mm256_setzero_ps(); }
++            for (int64_t b = 0; b < nb_w; ++b) {
++                if (do_nta && b + 1 < nb_w) {
++                    _mm_prefetch(reinterpret_cast<const char *>(p0 + b + 1), _MM_HINT_NTA);
++                    _mm_prefetch(reinterpret_cast<const char *>(p0 + b + 1) + 64, _MM_HINT_NTA);
++                    _mm_prefetch(reinterpret_cast<const char *>(p1 + b + 1), _MM_HINT_NTA);
++                    _mm_prefetch(reinterpret_cast<const char *>(p1 + b + 1) + 64, _MM_HINT_NTA);
++                }
++                const __m256 wd = _mm256_cvtph_ps(_mm_unpacklo_epi64(
++                    _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p0[b].d)),
++                    _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p1[b].d))));
++                for (int h = 0; h < 2; ++h) {
++                    const int64_t ib = b * 2 + h;
++                    __m256i a0[NB], a1[NB], a2[NB], a3[NB];
++                    for (int t = 0; t < NB; ++t) {
++                        a0[t] = a1[t] = a2[t] = a3[t] = _mm256_setzero_si256();
++                    }
++                    for (int g = h * 2; g < h * 2 + 2; ++g) {
++                        const __m256i p2 = _mm256_set_m128i(
++                            _mm_loadu_si128(reinterpret_cast<const __m128i *>(p1[b].lo2 + g * 16)),
++                            _mm_loadu_si128(reinterpret_cast<const __m128i *>(p0[b].lo2 + g * 16)));
++                        __m256i hp = _mm256_set_m128i(
++                            _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p1[b].hi1 + g * 8)),
++                            _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p0[b].hi1 + g * 8)));
++                        const int off = (g - h * 2) * 16;
++                        for (int k4 = 0; k4 < 4; ++k4) {
++                            const __m256i lo = _mm256_and_si256(k4 == 0 ? p2 : _mm256_srli_epi16(p2, k4 * 2), mask_03_256);
++                            const __m256i hi = _mm256_gf2p8affine_epi64_epi8(X_id256, _mm256_shuffle_epi8(hp, shuf_h0), 0);
++                            const __m256i w  = _mm256_or_si256(lo, hi);
++                            for (int t = 0; t < NB; ++t) {
++                                int32_t xv;
++                                std::memcpy(&xv, a_ptrs[t][ib].qs + off + k4 * 4, 4);
++                                const __m256i xv256 = _mm256_set1_epi32(xv);
++                                if (k4 == 0)      a0[t] = _mm256_dpbusd_avx_epi32(a0[t], w, xv256);
++                                else if (k4 == 1) a1[t] = _mm256_dpbusd_avx_epi32(a1[t], w, xv256);
++                                else if (k4 == 2) a2[t] = _mm256_dpbusd_avx_epi32(a2[t], w, xv256);
++                                else              a3[t] = _mm256_dpbusd_avx_epi32(a3[t], w, xv256);
++                            }
++                            hp = _mm256_srli_epi64(hp, 16);
++                        }
++                    }
++                    for (int t = 0; t < NB; ++t) {
++                        const __m256i dot = _mm256_add_epi32(_mm256_add_epi32(a0[t], a1[t]), _mm256_add_epi32(a2[t], a3[t]));
++                        const int32_t xsum = use_stack ? xsum_stack[t][ib] : sum_i8_32_avx2(a_ptrs[t][ib].qs);
++                        const float xd = use_stack ? xd_stack[t][ib] : GGML_CPU_FP16_TO_FP32(a_ptrs[t][ib].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d);
++                        f[t] = _mm256_fmadd_ps(_mm256_sub_ps(_mm256_cvtepi32_ps(dot), _mm256_set1_ps(3.5f * static_cast<float>(xsum))),
++                                               _mm256_mul_ps(wd, _mm256_set1_ps(xd)), f[t]);
++                    }
++                }
++            }
++            for (int t = 0; t < NB; ++t) {
++                _mm256_storeu_ps(s_ptrs[t] + q * 4, f[t]);
++            }
++        }
++    }
++    for (; q < nq; ++q) {
++        kettle_gpu_gate_poll_fast();
++        const block_kq3s_64x4 * pq = b_start + q * nb_w;
++        __m128 f[NB];
++        for (int t = 0; t < NB; ++t) { f[t] = _mm_setzero_ps(); }
++        for (int64_t b = 0; b < nb_w; ++b) {
++            const __m128 wd = _mm_cvtph_ps(_mm_loadl_epi64(reinterpret_cast<const __m128i *>(pq[b].d)));
++            for (int h = 0; h < 2; ++h) {
++                const int64_t ib = b * 2 + h;
++                for (int t = 0; t < NB; ++t) {
++                    const __m128i dot = r4k4_ecore_half_gfni(pq[b], h * 2, a_ptrs[t][ib].qs, mask_03_128, X_id128);
++                    const int32_t xsum = use_stack ? xsum_stack[t][ib] : sum_i8_32_avx2(a_ptrs[t][ib].qs);
++                    const float xd = use_stack ? xd_stack[t][ib] : GGML_CPU_FP16_TO_FP32(a_ptrs[t][ib].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d);
++                    f[t] = _mm_fmadd_ps(_mm_sub_ps(_mm_cvtepi32_ps(dot), _mm_set1_ps(3.5f * static_cast<float>(xsum))),
++                                        _mm_mul_ps(wd, _mm_set1_ps(xd)), f[t]);
++                }
++            }
++        }
++        for (int t = 0; t < NB; ++t) {
++            _mm_storeu_ps(s_ptrs[t] + q * 4, f[t]);
++        }
++    }
++}
++#endif
++
++template <int NB>
++__attribute__((target("avx2,fma,f16c")))
++static void gemv_nb_kq3s_64_r4k4_avx2(int n, float * const * s_ptrs,
++                                      const block_kq3s_64x4 * GGML_RESTRICT b_start,
++                                      const block_q8_1 * const * a_ptrs, int nc) {
++    const int64_t nb_w = n / QK_KQ3S_64;
++    const int64_t nb_a = n / QK8_1;
++    const int64_t nq   = nc / 4;
++    const bool do_nta  = kettle_repack_use_nta();
++
++    const __m256i mask_03 = _mm256_set1_epi8(0x03);
++    const __m256i bitmask = _mm256_set1_epi64x(static_cast<int64_t>(kBitSel));
++    const __m256i one16   = _mm256_set1_epi16(1);
++    const __m256i shuf_rep = _mm256_setr_epi8(
++        0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,
++        0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1);
++    const __m128i mask_03_128 = _mm_set1_epi8(0x03);
++    const __m128i bitmask_128 = _mm_set1_epi64x(static_cast<int64_t>(kBitSel));
++    const __m128i one16_128   = _mm_set1_epi16(1);
++    const __m128i shuf_rep_128 = _mm_setr_epi8(0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1);
++
++    int32_t xsum_stack[NB][1024];
++    float   xd_stack[NB][1024];
++    const bool use_stack = (nb_a <= 1024);
++    if (use_stack) {
++        for (int t = 0; t < NB; ++t) {
++            for (int64_t ib = 0; ib < nb_a; ++ib) {
++                xsum_stack[t][ib] = sum_i8_32_avx2(a_ptrs[t][ib].qs);
++                xd_stack[t][ib]   = GGML_CPU_FP16_TO_FP32(a_ptrs[t][ib].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d);
++            }
++        }
++    }
++
++    int64_t q = 0;
++    for (; q + 1 < nq; q += 2) {
++        kettle_gpu_gate_poll_fast();
++        const block_kq3s_64x4 * p0 = b_start + (q + 0) * nb_w;
++        const block_kq3s_64x4 * p1 = b_start + (q + 1) * nb_w;
++        __m256 f[NB];
++        for (int t = 0; t < NB; ++t) { f[t] = _mm256_setzero_ps(); }
++        for (int64_t b = 0; b < nb_w; ++b) {
++            if (do_nta && b + 1 < nb_w) {
++                _mm_prefetch(reinterpret_cast<const char *>(p0 + b + 1), _MM_HINT_NTA);
++                _mm_prefetch(reinterpret_cast<const char *>(p1 + b + 1), _MM_HINT_NTA);
++            }
++            const __m256 wd = _mm256_cvtph_ps(_mm_unpacklo_epi64(
++                _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p0[b].d)),
++                _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p1[b].d))));
++            for (int h = 0; h < 2; ++h) {
++                const int64_t ib = b * 2 + h;
++                __m256i acc16[NB];
++                for (int t = 0; t < NB; ++t) { acc16[t] = _mm256_setzero_si256(); }
++                for (int g = h * 2; g < h * 2 + 2; ++g) {
++                    const __m256i p2 = _mm256_set_m128i(
++                        _mm_loadu_si128(reinterpret_cast<const __m128i *>(p1[b].lo2 + g * 16)),
++                        _mm_loadu_si128(reinterpret_cast<const __m128i *>(p0[b].lo2 + g * 16)));
++                    __m256i hp = _mm256_set_m128i(
++                        _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p1[b].hi1 + g * 8)),
++                        _mm_loadl_epi64(reinterpret_cast<const __m128i *>(p0[b].hi1 + g * 8)));
++                    const int off = (g - h * 2) * 16;
++                    for (int k4 = 0; k4 < 4; ++k4) {
++                        const __m256i lo = _mm256_and_si256(k4 == 0 ? p2 : _mm256_srli_epi16(p2, k4 * 2), mask_03);
++                        const __m256i w  = _mm256_or_si256(lo, r4k4_hi1_to_bit2_avx2(hp, shuf_rep, bitmask));
++                        for (int t = 0; t < NB; ++t) {
++                            int32_t xv;
++                            std::memcpy(&xv, a_ptrs[t][ib].qs + off + k4 * 4, 4);
++                            acc16[t] = _mm256_add_epi16(acc16[t], _mm256_maddubs_epi16(w, _mm256_set1_epi32(xv)));
++                        }
++                        hp = _mm256_srli_epi64(hp, 16);
++                    }
++                }
++                for (int t = 0; t < NB; ++t) {
++                    const __m256i acc = _mm256_madd_epi16(acc16[t], one16);
++                    const int32_t xsum = use_stack ? xsum_stack[t][ib] : sum_i8_32_avx2(a_ptrs[t][ib].qs);
++                    const float xd = use_stack ? xd_stack[t][ib] : GGML_CPU_FP16_TO_FP32(a_ptrs[t][ib].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d);
++                    f[t] = _mm256_fmadd_ps(_mm256_sub_ps(_mm256_cvtepi32_ps(acc), _mm256_set1_ps(3.5f * static_cast<float>(xsum))),
++                                           _mm256_mul_ps(wd, _mm256_set1_ps(xd)), f[t]);
++                }
++            }
++        }
++        for (int t = 0; t < NB; ++t) {
++            _mm256_storeu_ps(s_ptrs[t] + q * 4, f[t]);
++        }
++    }
++    for (; q < nq; ++q) {
++        kettle_gpu_gate_poll_fast();
++        const block_kq3s_64x4 * pq = b_start + q * nb_w;
++        __m128 f[NB];
++        for (int t = 0; t < NB; ++t) { f[t] = _mm_setzero_ps(); }
++        for (int64_t b = 0; b < nb_w; ++b) {
++            const __m128 wd = _mm_cvtph_ps(_mm_loadl_epi64(reinterpret_cast<const __m128i *>(pq[b].d)));
++            for (int h = 0; h < 2; ++h) {
++                const int64_t ib = b * 2 + h;
++                __m128i acc16[NB];
++                for (int t = 0; t < NB; ++t) { acc16[t] = _mm_setzero_si128(); }
++                for (int g = h * 2; g < h * 2 + 2; ++g) {
++                    const __m128i p2 = _mm_loadu_si128(reinterpret_cast<const __m128i *>(pq[b].lo2 + g * 16));
++                    const uint8_t * hp = pq[b].hi1 + g * 8;
++                    const int off = (g - h * 2) * 16;
++                    for (int k4 = 0; k4 < 4; ++k4) {
++                        uint16_t hv;
++                        std::memcpy(&hv, hp + k4 * 2, 2);
++                        const __m128i lo = _mm_and_si128(k4 == 0 ? p2 : _mm_srli_epi16(p2, k4 * 2), mask_03_128);
++                        const __m128i w  = _mm_or_si128(lo, r4k4_hi1_to_bit2_avx2_128(hv, shuf_rep_128, bitmask_128));
++                        for (int t = 0; t < NB; ++t) {
++                            int32_t xv;
++                            std::memcpy(&xv, a_ptrs[t][ib].qs + off + k4 * 4, 4);
++                            acc16[t] = _mm_add_epi16(acc16[t], _mm_maddubs_epi16(w, _mm_set1_epi32(xv)));
++                        }
++                    }
++                }
++                for (int t = 0; t < NB; ++t) {
++                    const __m128i acc = _mm_madd_epi16(acc16[t], one16_128);
++                    const int32_t xsum = use_stack ? xsum_stack[t][ib] : sum_i8_32_avx2(a_ptrs[t][ib].qs);
++                    const float xd = use_stack ? xd_stack[t][ib] : GGML_CPU_FP16_TO_FP32(a_ptrs[t][ib].GGML_COMMON_AGGR_U.GGML_COMMON_AGGR_S.d);
++                    f[t] = _mm_fmadd_ps(_mm_sub_ps(_mm_cvtepi32_ps(acc), _mm_set1_ps(3.5f * static_cast<float>(xsum))),
++                                        _mm_mul_ps(wd, _mm_set1_ps(xd)), f[t]);
++                }
++            }
++        }
++        for (int t = 0; t < NB; ++t) {
++            _mm_storeu_ps(s_ptrs[t] + q * 4, f[t]);
++        }
++    }
++}
++
+ } // namespace
+ 
+ extern "C" {
+@@ -2132,6 +2394,28 @@ void ggml_gemv_kq3s_64_4x4_q8_1(int n, float * GGML_RESTRICT s, size_t bs, const
+     gemv_kq3s_64_r4k4_scalar(n, s, bs, b_ptr, a_ptr, nr, nc);
+ }
+ 
++
++void ggml_gemv_nb_kq3s_64_4x4_q8_1(int n, float * const * s_ptrs, const void * GGML_RESTRICT vx, const void * const * vy_ptrs, int nb, int nc) {
++    assert(n % QK_KQ3S_64 == 0 && nc % 4 == 0 && (nb == 2 || nb == 3));
++    const auto * b_ptr = static_cast<const block_kq3s_64x4 *>(vx);
++    const auto * const * a_ptrs = reinterpret_cast<const block_q8_1 * const *>(vy_ptrs);
++#if KETTLE_CAN_TARGET_GFNI_VNNI
++    if (kettle_isa().gfni_avxvnni) {
++        if (nb == 2) gemv_nb_kq3s_64_r4k4_gfni<2>(n, s_ptrs, b_ptr, a_ptrs, nc);
++        else         gemv_nb_kq3s_64_r4k4_gfni<3>(n, s_ptrs, b_ptr, a_ptrs, nc);
++        return;
++    }
++#endif
++    if (kettle_isa().avx2_fma_f16c) {
++        if (nb == 2) gemv_nb_kq3s_64_r4k4_avx2<2>(n, s_ptrs, b_ptr, a_ptrs, nc);
++        else         gemv_nb_kq3s_64_r4k4_avx2<3>(n, s_ptrs, b_ptr, a_ptrs, nc);
++        return;
++    }
++    for (int t = 0; t < nb; ++t) {
++        gemv_kq3s_64_r4k4_scalar(n, s_ptrs[t], (size_t)nc, b_ptr, a_ptrs[t], 1, nc);
++    }
++}
++
+ void ggml_gemm_kq3s_64_4x4_q8_1(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc) {
+     assert(n % QK_KQ3S_64 == 0 && nr > 0 && nc % 4 == 0);
+     if (nr % 4 != 0) {
+diff --git a/ggml/src/ggml-cpu/kettle-twostage-head.cpp b/ggml/src/ggml-cpu/kettle-twostage-head.cpp
+index 3b0faa2..34dd127 100644
+--- a/ggml/src/ggml-cpu/kettle-twostage-head.cpp
++++ b/ggml/src/ggml-cpu/kettle-twostage-head.cpp
+@@ -7,13 +7,17 @@
+ 
+ #if defined(__x86_64__) || defined(_M_X64)
+ 
++#include "ggml-common.h"
+ #include "repack.h"
+ 
+ extern "C" {
+ void quantize_row_klat_e8_128_ref(const float * GGML_RESTRICT x, block_klat_e8_128 * GGML_RESTRICT y, int64_t k);
+ void dequantize_row_klat_e8_128(const block_klat_e8_128 * GGML_RESTRICT x, float * GGML_RESTRICT y, int64_t k);
++void quantize_row_kq3s_64_ref(const float * GGML_RESTRICT x, block_kq3s_64 * GGML_RESTRICT y, int64_t k);
++void dequantize_row_kq3s_64(const block_kq3s_64 * GGML_RESTRICT x, float * GGML_RESTRICT y, int64_t k);
+ }
+ 
++#include <immintrin.h>
+ #include <algorithm>
+ #include <atomic>
+ #include <chrono>
+@@ -40,8 +44,18 @@ struct KettleTsConfig {
+     float margin    = 0.0f;
+     int   max_batch = 8;
+     bool  stats     = false;
++    int   mode      = 0; // 0=auto (!gfni or K%128!=0 -> kq3s), 1=e8, 2=kq3s
++    int   hot_rows  = 0; // 0=flat E8; >0 e.g. 32768 -> Hot E8 + Tail 1-bit WHT-64
+ };
+ 
++static inline bool kettle_ts_has_gfni() {
++#if defined(__GNUC__) || defined(__clang__)
++    return __builtin_cpu_supports("gfni") && __builtin_cpu_supports("avxvnni");
++#else
++    return false;
++#endif
++}
++
+ struct KettleTsStats {
+     std::atomic<uint64_t> total_tokens{0};
+     std::atomic<uint64_t> certified{0};
+@@ -74,10 +88,10 @@ void print_stats_atexit() {
+     const double mean_ms   = tot > 0 ? head_ms / static_cast<double>(tot) : 0.0;
+     const double fb_pct    = tot > 0 ? 100.0 * static_cast<double>(fb) / static_cast<double>(tot) : 0.0;
+     fprintf(stderr,
+-            "[kettle-twostage-head] builds=%llu build_ms=%.2f coarse_mb=%.2f tokens=%llu certified=%llu fallbacks=%llu (%.2f%%) mean_exact_rows=%.2f mean_head_ms=%.3f z=%.2f first=%d max_rows=%d margin=%.2f max_batch=%d\n",
++            "[kettle-twostage-head] builds=%llu build_ms=%.2f coarse_mb=%.2f tokens=%llu certified=%llu fallbacks=%llu (%.2f%%) mean_exact_rows=%.2f mean_head_ms=%.3f z=%.2f first=%d max_rows=%d margin=%.2f max_batch=%d hot_rows=%d\n",
+             (unsigned long long) bld, build_ms, coarse_mb,
+             (unsigned long long) tot, (unsigned long long) cert, (unsigned long long) fb, fb_pct,
+-            mean_rows, mean_ms, g_cfg.z, g_cfg.first, g_cfg.max_rows, g_cfg.margin, g_cfg.max_batch);
++            mean_rows, mean_ms, g_cfg.z, g_cfg.first, g_cfg.max_rows, g_cfg.margin, g_cfg.max_batch, g_cfg.hot_rows);
+ }
+ 
+ const KettleTsConfig & get_cfg() {
+@@ -107,6 +121,15 @@ const KettleTsConfig & get_cfg() {
+             g_cfg.stats = true;
+             atexit(print_stats_atexit);
+         }
++        if (const char * s = getenv("KETTLE_TWOSTAGE_HEAD_MODE"); s && s[0]) {
++            if (std::strcmp(s, "e8") == 0) g_cfg.mode = 1;
++            else if (std::strcmp(s, "kq3s") == 0) g_cfg.mode = 2;
++            else g_cfg.mode = 0;
++        }
++        if (const char * s = getenv("KETTLE_TWOSTAGE_HEAD_HOT_ROWS"); s && s[0]) {
++            const int v = atoi(s);
++            if (v > 0) g_cfg.hot_rows = (v & ~7);
++        }
+     });
+     return g_cfg;
+ }
+@@ -117,6 +140,103 @@ static inline void kettle_ts_barrier(const struct ggml_compute_params * params)
+     }
+ }
+ 
++static constexpr float kKettleTsWht64Signs[64] = {
++     1.0f, -1.0f, -1.0f,  1.0f, -1.0f,  1.0f,  1.0f, -1.0f,
++    -1.0f, -1.0f,  1.0f,  1.0f,  1.0f, -1.0f, -1.0f,  1.0f,
++     1.0f,  1.0f, -1.0f, -1.0f, -1.0f,  1.0f, -1.0f,  1.0f,
++    -1.0f,  1.0f,  1.0f, -1.0f,  1.0f, -1.0f,  1.0f, -1.0f,
++    -1.0f,  1.0f, -1.0f, -1.0f,  1.0f, -1.0f,  1.0f,  1.0f,
++     1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f,  1.0f, -1.0f,
++    -1.0f, -1.0f,  1.0f,  1.0f, -1.0f,  1.0f, -1.0f,  1.0f,
++     1.0f,  1.0f, -1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f
++};
++
++static inline void kettle_ts_fwht64_fwd(const float * GGML_RESTRICT in, float * GGML_RESTRICT out) {
++    for (int i = 0; i < 64; ++i) {
++        out[i] = in[i] * (kKettleTsWht64Signs[i] * 0.125f);
++    }
++    for (int h = 1; h < 64; h <<= 1) {
++        for (int i = 0; i < 64; i += (h << 1)) {
++            for (int j = 0; j < h; ++j) {
++                const float a = out[i + j];
++                const float b = out[i + j + h];
++                out[i + j]     = a + b;
++                out[i + j + h] = a - b;
++            }
++        }
++    }
++}
++
++__attribute__((target("avx2")))
++static void kettle_ts_tail_1bit_gemv_avx2(
++        int64_t K, int64_t n_rows,
++        const uint8_t * GGML_RESTRICT bits_base,
++        const float   * GGML_RESTRICT scales,
++        const int32_t * GGML_RESTRICT popcnts,
++        const uint8_t * GGML_RESTRICT h_u8,
++        int32_t h_sum_i8, float h_scale,
++        float * GGML_RESTRICT out) {
++    const int64_t row_bytes = K / 8;
++    const int64_t n_u32 = K / 32;
++    const __m256i zero = _mm256_setzero_si256();
++    const __m256i shuf = _mm256_setr_epi8(
++        0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,
++        2,2,2,2,2,2,2,2, 3,3,3,3,3,3,3,3);
++    const __m256i bitmask = _mm256_setr_epi8(
++        1,2,4,8,16,32,64,(char)128, 1,2,4,8,16,32,64,(char)128,
++        1,2,4,8,16,32,64,(char)128, 1,2,4,8,16,32,64,(char)128);
++
++    // 4-row unroll to keep h_u8 resident in YMM / L1; popcnt precomputed at cache build
++    int64_t r = 0;
++    for (; r + 3 < n_rows; r += 4) {
++        const uint32_t * b0 = reinterpret_cast<const uint32_t *>(bits_base + (r + 0) * row_bytes);
++        const uint32_t * b1 = reinterpret_cast<const uint32_t *>(bits_base + (r + 1) * row_bytes);
++        const uint32_t * b2 = reinterpret_cast<const uint32_t *>(bits_base + (r + 2) * row_bytes);
++        const uint32_t * b3 = reinterpret_cast<const uint32_t *>(bits_base + (r + 3) * row_bytes);
++        __m256i s0 = zero, s1 = zero, s2 = zero, s3 = zero;
++        for (int64_t c = 0; c < n_u32; ++c) {
++            const __m256i u = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(h_u8 + c * 32));
++            const uint32_t w0 = b0[c], w1 = b1[c], w2 = b2[c], w3 = b3[c];
++            const __m256i m0 = _mm256_cmpeq_epi8(_mm256_and_si256(_mm256_shuffle_epi8(_mm256_set1_epi32((int)w0), shuf), bitmask), bitmask);
++            const __m256i m1 = _mm256_cmpeq_epi8(_mm256_and_si256(_mm256_shuffle_epi8(_mm256_set1_epi32((int)w1), shuf), bitmask), bitmask);
++            const __m256i m2 = _mm256_cmpeq_epi8(_mm256_and_si256(_mm256_shuffle_epi8(_mm256_set1_epi32((int)w2), shuf), bitmask), bitmask);
++            const __m256i m3 = _mm256_cmpeq_epi8(_mm256_and_si256(_mm256_shuffle_epi8(_mm256_set1_epi32((int)w3), shuf), bitmask), bitmask);
++            s0 = _mm256_add_epi64(s0, _mm256_sad_epu8(_mm256_and_si256(u, m0), zero));
++            s1 = _mm256_add_epi64(s1, _mm256_sad_epu8(_mm256_and_si256(u, m1), zero));
++            s2 = _mm256_add_epi64(s2, _mm256_sad_epu8(_mm256_and_si256(u, m2), zero));
++            s3 = _mm256_add_epi64(s3, _mm256_sad_epu8(_mm256_and_si256(u, m3), zero));
++        }
++        auto hsum = [](__m256i v) -> int64_t {
++            alignas(32) int64_t tmp[4];
++            _mm256_store_si256(reinterpret_cast<__m256i *>(tmp), v);
++            return tmp[0] + tmp[1] + tmp[2] + tmp[3];
++        };
++        const int64_t d0 = 2 * (hsum(s0) - 128LL * popcnts[r + 0]) - h_sum_i8;
++        const int64_t d1 = 2 * (hsum(s1) - 128LL * popcnts[r + 1]) - h_sum_i8;
++        const int64_t d2 = 2 * (hsum(s2) - 128LL * popcnts[r + 2]) - h_sum_i8;
++        const int64_t d3 = 2 * (hsum(s3) - 128LL * popcnts[r + 3]) - h_sum_i8;
++        out[r + 0] = static_cast<float>(d0) * (h_scale * scales[r + 0]);
++        out[r + 1] = static_cast<float>(d1) * (h_scale * scales[r + 1]);
++        out[r + 2] = static_cast<float>(d2) * (h_scale * scales[r + 2]);
++        out[r + 3] = static_cast<float>(d3) * (h_scale * scales[r + 3]);
++    }
++    for (; r < n_rows; ++r) {
++        const uint32_t * b0 = reinterpret_cast<const uint32_t *>(bits_base + r * row_bytes);
++        __m256i s0 = zero;
++        for (int64_t c = 0; c < n_u32; ++c) {
++            const __m256i u = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(h_u8 + c * 32));
++            const uint32_t w0 = b0[c];
++            const __m256i m0 = _mm256_cmpeq_epi8(_mm256_and_si256(_mm256_shuffle_epi8(_mm256_set1_epi32((int)w0), shuf), bitmask), bitmask);
++            s0 = _mm256_add_epi64(s0, _mm256_sad_epu8(_mm256_and_si256(u, m0), zero));
++        }
++        alignas(32) int64_t tmp[4];
++        _mm256_store_si256(reinterpret_cast<__m256i *>(tmp), s0);
++        const int64_t d0 = 2 * ((tmp[0] + tmp[1] + tmp[2] + tmp[3]) - 128LL * popcnts[r]) - h_sum_i8;
++        out[r] = static_cast<float>(d0) * (h_scale * scales[r]);
++    }
++}
++
++
+ static inline bool is_supported_type(enum ggml_type t) {
+     switch (t) {
+         case GGML_TYPE_Q6_K:
+@@ -181,6 +301,10 @@ struct HeadKeyHash {
+ 
+ struct TpScratch {
+     std::vector<block_q8_1> q8_1_wht;
++    std::vector<float>      h_wht_f32;
++    std::vector<uint8_t>    h_wht_u8;
++    float                   h_wht_scale = 0.0f;
++    int32_t                 h_wht_sum   = 0;
+     std::vector<uint8_t>    exact_act;
+     std::vector<uint8_t>    evaluated;
+     std::vector<std::vector<std::pair<float, int>>> tls_top;
+@@ -202,7 +326,13 @@ struct HeadCacheEntry {
+     int64_t V = 0;
+     size_t  coarse_bytes = 0;
+     bool    use_x8 = false;
++    bool    use_kq3s = false;
++    int64_t hot_rows = 0;       // 0 => flat mode; >0 => [0, hot_rows) E8, [hot_rows, V) 1-bit WHT-64
+     void *  coarse_buf = nullptr;
++    void *  tail_1bit_buf = nullptr;
++    size_t  tail_1bit_bytes = 0;
++    std::vector<float> tail_scale;
++    std::vector<int32_t> tail_popcnt;
+     std::vector<float> enorm;
+     std::atomic<bool> ready{false};
+     bool failed = false;
+@@ -215,6 +345,10 @@ struct HeadCacheEntry {
+             ggml_aligned_free(coarse_buf, coarse_bytes);
+             coarse_buf = nullptr;
+         }
++        if (tail_1bit_buf != nullptr) {
++            ggml_aligned_free(tail_1bit_buf, tail_1bit_bytes);
++            tail_1bit_buf = nullptr;
++        }
+     }
+ };
+ 
+@@ -249,7 +383,7 @@ bool kettle_twostage_head_wants_unrepacked(const struct ggml_tensor * t) {
+     if (!is_output && !is_tied_embd) {
+         return false;
+     }
+-    if (t->ne[0] < 512 || (t->ne[0] % QK_KLAT_E8_128) != 0) {
++    if (t->ne[0] < 512 || (t->ne[0] % QK_KQ3S_64) != 0) {
+         return false;
+     }
+     if (t->ne[1] < 32768 || (t->ne[1] % 4) != 0) {
+@@ -320,9 +454,9 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+     const int64_t K    = src0->ne[0];
+     const int64_t V    = src0->ne[1];
+     const int64_t B    = src1->ne[1];
+-    const int64_t nb_w = K / QK_KLAT_E8_128;
++    const bool use_kq3s_cfg = (cfg.mode == 2) || ((cfg.mode == 0) && ((K % QK_KLAT_E8_128) != 0));
++    const int64_t nb_w = use_kq3s_cfg ? (K / QK_KQ3S_64) : (K / QK_KLAT_E8_128);
+     const int64_t nb_a = K / QK8_1;
+-    const int64_t n_groups = V / 4;
+ 
+     const auto * ct  = ggml_get_type_traits_cpu(src0->type);
+     const auto * tt  = ggml_get_type_traits(src0->type);
+@@ -343,13 +477,29 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+             auto e = std::make_unique<HeadCacheEntry>();
+             e->K = K;
+             e->V = V;
+-            e->use_x8 = ((V % 8) == 0);
+-            e->coarse_bytes = e->use_x8
+-                ? static_cast<size_t>(V / 8) * static_cast<size_t>(nb_w) * sizeof(block_klat_e8_128x8)
+-                : static_cast<size_t>(n_groups) * static_cast<size_t>(nb_w) * sizeof(block_klat_e8_128x4);
++            e->use_kq3s = use_kq3s_cfg;
++            const int64_t req_hot = (!e->use_kq3s && (K % 128) == 0 && cfg.hot_rows > 0 && cfg.hot_rows < V)
++                ? static_cast<int64_t>(cfg.hot_rows) : 0;
++            e->hot_rows = req_hot;
++            const int64_t e8_rows = (req_hot > 0) ? req_hot : V;
++            e->use_x8 = e->use_kq3s ? false : ((e8_rows % 8) == 0);
++            if (e->use_kq3s) {
++                e->coarse_bytes = static_cast<size_t>(e8_rows / 4) * static_cast<size_t>(nb_w) * sizeof(block_kq3s_64x4);
++            } else {
++                e->coarse_bytes = e->use_x8
++                    ? static_cast<size_t>(e8_rows / 8) * static_cast<size_t>(nb_w) * sizeof(block_klat_e8_128x8)
++                    : static_cast<size_t>(e8_rows / 4) * static_cast<size_t>(nb_w) * sizeof(block_klat_e8_128x4);
++            }
+             e->coarse_buf = ggml_aligned_malloc(e->coarse_bytes);
++            if (req_hot > 0) {
++                const int64_t tail_rows = V - req_hot;
++                e->tail_1bit_bytes = static_cast<size_t>(tail_rows) * static_cast<size_t>(K / 8);
++                e->tail_1bit_buf = ggml_aligned_malloc(e->tail_1bit_bytes);
++                e->tail_scale.assign(static_cast<size_t>(tail_rows), 0.0f);
++                e->tail_popcnt.assign(static_cast<size_t>(tail_rows), 0);
++            }
+             e->enorm.assign(static_cast<size_t>(V), 0.0f);
+-            if (e->coarse_buf == nullptr) {
++            if (e->coarse_buf == nullptr || (req_hot > 0 && e->tail_1bit_buf == nullptr)) {
+                 e->failed = true;
+             } else {
+                 e->building_tp = tp_key;
+@@ -377,6 +527,10 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+             if (static_cast<int64_t>(sc->q8_1_wht.size()) < nb_a) {
+                 sc->q8_1_wht.resize(static_cast<size_t>(nb_a));
+             }
++            if (entry->hot_rows > 0 && static_cast<int64_t>(sc->h_wht_f32.size()) < K) {
++                sc->h_wht_f32.resize(static_cast<size_t>(K));
++                sc->h_wht_u8.resize(static_cast<size_t>(K));
++            }
+             if (vdt != GGML_TYPE_F32) {
+                 const size_t need_act = ggml_row_size(vdt, K) + 64;
+                 if (sc->exact_act.size() < need_act) {
+@@ -420,15 +574,19 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+     }
+ 
+     if (!entry->ready.load(std::memory_order_acquire)) {
+-        // One-time parallel build of KLAT_E8_128 R8K4 (8x4) or 4x32 coarse copy + row error norms
+-        const bool use_x8 = entry->use_x8;
++        // One-time parallel build of KQ3S_64 (4x4) or KLAT_E8_128 R8K4 (8x4) / 4x32 coarse copy + row error norms
++        const bool use_kq3s = entry->use_kq3s;
++        const bool use_x8   = entry->use_x8;
++        const int64_t e8_rows = (entry->hot_rows > 0) ? entry->hot_rows : V;
+         const int g_rows = use_x8 ? 8 : 4;
+-        const int64_t n_bld_groups = V / g_rows;
++        const int64_t n_bld_groups = e8_rows / g_rows;
+         std::vector<float> w_f32(static_cast<size_t>(K));
+         std::vector<float> c_f32(static_cast<size_t>(K));
+         std::vector<block_klat_e8_128> q_row[8];
++        std::vector<block_kq3s_64> q3_row[4];
+         for (int r = 0; r < g_rows; ++r) {
+-            q_row[r].resize(static_cast<size_t>(nb_w));
++            if (use_kq3s) q3_row[r].resize(static_cast<size_t>(nb_w));
++            else q_row[r].resize(static_cast<size_t>(nb_w));
+         }
+ 
+         const char * base = static_cast<const char *>(src0->data);
+@@ -442,8 +600,13 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+                 } else {
+                     tt->to_float(rptr, w_f32.data(), K);
+                 }
+-                quantize_row_klat_e8_128_ref(w_f32.data(), q_row[r].data(), K);
+-                dequantize_row_klat_e8_128(q_row[r].data(), c_f32.data(), K);
++                if (use_kq3s) {
++                    quantize_row_kq3s_64_ref(w_f32.data(), q3_row[r].data(), K);
++                    dequantize_row_kq3s_64(q3_row[r].data(), c_f32.data(), K);
++                } else {
++                    quantize_row_klat_e8_128_ref(w_f32.data(), q_row[r].data(), K);
++                    dequantize_row_klat_e8_128(q_row[r].data(), c_f32.data(), K);
++                }
+ 
+                 double ss = 0.0;
+                 for (int64_t k = 0; k < K; ++k) {
+@@ -453,7 +616,33 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+                 }
+                 entry->enorm[static_cast<size_t>(row0 + r)] = static_cast<float>(std::sqrt(ss));
+             }
+-            if (use_x8) {
++            if (use_kq3s) {
++                auto * dst_grp = static_cast<block_kq3s_64x4 *>(entry->coarse_buf) + g * nb_w;
++                for (int64_t sb = 0; sb < nb_w; ++sb) {
++                    block_kq3s_64x4 out_blk;
++                    std::memset(&out_blk, 0, sizeof(out_blk));
++                    for (int r = 0; r < 4; ++r) {
++                        const block_kq3s_64 & in = q3_row[r][static_cast<size_t>(sb)];
++                        out_blk.d[r] = in.d;
++                        for (int gp = 0; gp < 4; ++gp) {
++                            for (int c = 0; c < 4; ++c) {
++                                uint8_t lo = 0;
++                                for (int k4 = 0; k4 < 4; ++k4) {
++                                    const int i = gp * 16 + c * 4 + k4;
++                                    const int l2 = (in.ql[i >> 2] >> (2 * (i & 3))) & 3;
++                                    lo |= static_cast<uint8_t>(l2 << (2 * k4));
++                                    const int hi = (in.qh[i >> 3] >> (i & 7)) & 1;
++                                    if (hi) {
++                                        out_blk.hi1[gp * 8 + k4 * 2 + (r >> 1)] |= static_cast<uint8_t>(1u << (((r & 1) << 2) | c));
++                                    }
++                                }
++                                out_blk.lo2[gp * 16 + r * 4 + c] = lo;
++                            }
++                        }
++                    }
++                    dst_grp[sb] = out_blk;
++                }
++            } else if (use_x8) {
+                 auto * dst_grp = static_cast<block_klat_e8_128x8 *>(entry->coarse_buf) + g * nb_w;
+                 for (int64_t sb = 0; sb < nb_w; ++sb) {
+                     block_klat_e8_128x8 out_blk;
+@@ -484,6 +673,45 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+             }
+         }
+ 
++        if (entry->hot_rows > 0) {
++            const int64_t hot_r = entry->hot_rows;
++            const int64_t tail_n = V - hot_r;
++            const int64_t row_bytes = K / 8;
++            std::vector<float> w_wht(static_cast<size_t>(K));
++            for (int64_t tr = ith; tr < tail_n; tr += nth) {
++                const int64_t r = hot_r + tr;
++                const char * rptr = base + static_cast<size_t>(r) * src0->nb[1];
++                if (src0->type == GGML_TYPE_F32) {
++                    std::memcpy(w_f32.data(), rptr, static_cast<size_t>(K) * sizeof(float));
++                } else {
++                    tt->to_float(rptr, w_f32.data(), K);
++                }
++                for (int64_t blk = 0; blk < K; blk += 64) {
++                    kettle_ts_fwht64_fwd(w_f32.data() + blk, w_wht.data() + blk);
++                }
++                double sum_abs = 0.0;
++                for (int64_t k = 0; k < K; ++k) {
++                    sum_abs += std::fabs(static_cast<double>(w_wht[static_cast<size_t>(k)]));
++                }
++                const float s_row = static_cast<float>(sum_abs / static_cast<double>(K));
++                entry->tail_scale[static_cast<size_t>(tr)] = s_row;
++                uint8_t * dst_bits = static_cast<uint8_t *>(entry->tail_1bit_buf) + static_cast<size_t>(tr) * static_cast<size_t>(row_bytes);
++                std::memset(dst_bits, 0, static_cast<size_t>(row_bytes));
++                double ss = 0.0;
++                int32_t pcnt = 0;
++                for (int64_t k = 0; k < K; ++k) {
++                    const float wv = w_wht[static_cast<size_t>(k)];
++                    const bool pos = (wv >= 0.0f);
++                    if (pos) { dst_bits[k >> 3] |= static_cast<uint8_t>(1u << (k & 7)); ++pcnt; }
++                    const double rec = pos ? static_cast<double>(s_row) : -static_cast<double>(s_row);
++                    const double d = static_cast<double>(wv) - rec;
++                    ss += d * d;
++                }
++                entry->tail_popcnt[static_cast<size_t>(tr)] = pcnt;
++                entry->enorm[static_cast<size_t>(r)] = static_cast<float>(std::sqrt(ss));
++            }
++        }
++
+         kettle_ts_barrier(params);
+ 
+         if (ith == 0) {
+@@ -497,20 +725,27 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+                 entry->build_cv.notify_all();
+             }
+             g_stats.cache_builds.fetch_add(1, std::memory_order_relaxed);
+-            g_stats.coarse_bytes.fetch_add(entry->coarse_bytes, std::memory_order_relaxed);
++            g_stats.coarse_bytes.fetch_add(entry->coarse_bytes + entry->tail_1bit_bytes + entry->tail_scale.size() * sizeof(float) + entry->tail_popcnt.size() * sizeof(int32_t), std::memory_order_relaxed);
+             g_stats.build_us_sum.fetch_add(us, std::memory_order_relaxed);
+         }
+ 
+         kettle_ts_barrier(params);
+     }
+ 
++    const int64_t hot_r   = entry->hot_rows;
++    const int64_t e8_rows = (hot_r > 0) ? hot_r : V;
+     const bool    use_x8  = entry->use_x8;
+-    const int64_t part_g  = use_x8 ? (V / 8) : n_groups;
++    const int64_t part_g  = use_x8 ? (e8_rows / 8) : (e8_rows / 4);
+     const int64_t part_r  = use_x8 ? 8 : 4;
+     const int64_t g0      = (part_g * ith) / nth;
+     const int64_t g1      = (part_g * (ith + 1)) / nth;
+     const int64_t r_start = g0 * part_r;
+     const int64_t r_end   = g1 * part_r;
++    const int64_t tail_n  = (hot_r > 0) ? (V - hot_r) : 0;
++    const int64_t tr0     = (tail_n * ith) / nth;
++    const int64_t tr1     = (tail_n * (ith + 1)) / nth;
++    const int64_t t_start = hot_r + tr0;
++    const int64_t t_end   = hot_r + tr1;
+     const int     first_k = std::min<int>(cfg.first, static_cast<int>(V));
+     const float   inv_rtk = 1.0f / std::sqrt(static_cast<float>(K));
+     const char *  src0_b  = static_cast<const char *>(src0->data);
+@@ -523,7 +758,33 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+             if (cfg.stats) {
+                 sc->head_t0 = std::chrono::steady_clock::now();
+             }
+-            kettle_quantize_row_q8_1_wht64(h, sc->q8_1_wht.data(), K);
++            if (entry->use_kq3s) {
++                ggml_get_type_traits_cpu(GGML_TYPE_Q8_1)->from_float(h, sc->q8_1_wht.data(), K);
++            } else {
++                kettle_quantize_row_q8_1_wht64(h, sc->q8_1_wht.data(), K);
++                if (hot_r > 0) {
++                    float amax = 0.0f;
++                    for (int64_t blk = 0; blk < K; blk += 64) {
++                        kettle_ts_fwht64_fwd(h + blk, sc->h_wht_f32.data() + blk);
++                    }
++                    for (int64_t k = 0; k < K; ++k) {
++                        const float av = std::fabs(sc->h_wht_f32[static_cast<size_t>(k)]);
++                        if (av > amax) amax = av;
++                    }
++                    const float hs = amax > 0.0f ? (amax / 127.0f) : 0.0f;
++                    const float ihs = hs > 0.0f ? (1.0f / hs) : 0.0f;
++                    int32_t sum_i8 = 0;
++                    for (int64_t k = 0; k < K; ++k) {
++                        int v = static_cast<int>(std::lrintf(sc->h_wht_f32[static_cast<size_t>(k)] * ihs));
++                        if (v > 127) v = 127;
++                        if (v < -127) v = -127;
++                        sum_i8 += v;
++                        sc->h_wht_u8[static_cast<size_t>(k)] = static_cast<uint8_t>(v + 128);
++                    }
++                    sc->h_wht_scale = hs;
++                    sc->h_wht_sum = sum_i8;
++                }
++            }
+             double hss = 0.0;
+             for (int64_t k = 0; k < K; ++k) {
+                 const double v = static_cast<double>(h[k]);
+@@ -542,7 +803,12 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+         auto & my_top = sc->tls_top[static_cast<size_t>(ith)];
+         my_top.clear();
+         if (r_end > r_start) {
+-            if (use_x8) {
++            if (entry->use_kq3s) {
++                ggml_gemv_kq3s_64_4x4_q8_1(
++                    static_cast<int>(K), out + r_start, static_cast<size_t>(V),
++                    static_cast<const block_kq3s_64x4 *>(entry->coarse_buf) + g0 * nb_w,
++                    sc->q8_1_wht.data(), 1, static_cast<int>(r_end - r_start));
++            } else if (use_x8) {
+                 ggml_gemv_klat_e8_128_8x4_q8_1(
+                     static_cast<int>(K), out + r_start, static_cast<size_t>(V),
+                     static_cast<const block_klat_e8_128x8 *>(entry->coarse_buf) + g0 * nb_w,
+@@ -570,6 +836,31 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+                 }
+             }
+         }
++        if (t_end > t_start) {
++            const int64_t row_bytes = K / 8;
++            kettle_ts_tail_1bit_gemv_avx2(
++                K, t_end - t_start,
++                static_cast<const uint8_t *>(entry->tail_1bit_buf) + static_cast<size_t>(tr0) * static_cast<size_t>(row_bytes),
++                entry->tail_scale.data() + tr0,
++                entry->tail_popcnt.data() + tr0,
++                sc->h_wht_u8.data(), sc->h_wht_sum, sc->h_wht_scale,
++                out + t_start);
++            const float qb = sc->q_bound;
++            const float * en = entry->enorm.data();
++            if (static_cast<int>(my_top.capacity()) < first_k) my_top.reserve(static_cast<size_t>(first_k));
++            TopPairGreater cmp;
++            for (int64_t r = t_start; r < t_end; ++r) {
++                const float ub = out[r] + qb * en[r];
++                if (static_cast<int>(my_top.size()) < first_k) {
++                    my_top.emplace_back(ub, static_cast<int>(r));
++                    std::push_heap(my_top.begin(), my_top.end(), cmp);
++                } else if (ub > my_top.front().first) {
++                    std::pop_heap(my_top.begin(), my_top.end(), cmp);
++                    my_top.back() = { ub, static_cast<int>(r) };
++                    std::push_heap(my_top.begin(), my_top.end(), cmp);
++                }
++            }
++        }
+ 
+         kettle_ts_barrier(params);
+ 
+@@ -643,6 +934,16 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+                 }
+             }
+         }
++        if (static_cast<int>(my_ex.size()) <= cap) {
++            for (int64_t r = t_start; r < t_end; ++r) {
++                if (!ev[static_cast<size_t>(r)] && out[r] + qb * en[r] > thresh) {
++                    my_ex.push_back(static_cast<int>(r));
++                    if (static_cast<int>(my_ex.size()) > cap) {
++                        break;
++                    }
++                }
++            }
++        }
+ 
+         kettle_ts_barrier(params);
+ 
+@@ -690,6 +991,11 @@ bool kettle_twostage_head_mul_mat(const struct ggml_compute_params * params, str
+                 vec_dot(static_cast<int>(K), &val, 0, src0_b + static_cast<size_t>(r) * src0->nb[1], 0, act_ptr, 0, 1);
+                 out[r] = val;
+             }
++            for (int64_t r = t_start; r < t_end; ++r) {
++                float val = 0.0f;
++                vec_dot(static_cast<int>(K), &val, 0, src0_b + static_cast<size_t>(r) * src0->nb[1], 0, act_ptr, 0, 1);
++                out[r] = val;
++            }
+         }
+ 
+         if (ith == 0 && cfg.stats) {
+diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
+index 6b1b6d2..278d6ca 100644
+--- a/ggml/src/ggml-cpu/repack.cpp
++++ b/ggml/src/ggml-cpu/repack.cpp
+@@ -4867,6 +4867,39 @@ class tensor_traits : public tensor_traits_base {
+         return pads_tail(ne11) ? ne11 + (4 - ne11 % 4) : ne11;
+     }
+ 
++    static bool mmid_pad2_enabled() {
++        static const bool enabled = []() {
++            const char * v = getenv("KETTLE_MMID_PAD2");
++            return !(v != nullptr && v[0] == '0' && v[1] == '\0');
++        }();
++        return enabled;
++    }
++
++    static bool mmid_block2_enabled() {
++        static const bool enabled = []() {
++            const char * v = getenv("KETTLE_MMID_BLOCK2");
++            return !(v != nullptr && v[0] == '0' && v[1] == '\0');
++        }();
++        return enabled;
++    }
++
++    static constexpr bool is_kq3s_64 =
++        std::is_same<BLOC_TYPE, block_kq3s_64>::value && INTER_SIZE == 4 && NB_COLS == 4 && PARAM_TYPE == GGML_TYPE_Q8_1;
++
++    static inline int64_t mmid_blk4_count(int64_t cne1) {
++        if constexpr (is_kq3s_64) {
++            if (mmid_block2_enabled()) {
++                return cne1 / 4; // rem 2/3 handled directly by zero-repack NB=2/3 kernel!
++            }
++        }
++        if constexpr (can_pad4_tail && PARAM_TYPE == GGML_TYPE_Q8_1) {
++            if (mmid_pad2_enabled()) {
++                return (cne1 / 4) + ((cne1 % 4) >= 2 ? 1 : 0);
++            }
++        }
++        return cne1 / 4;
++    }
++
+     bool work_size(int /* n_threads */, const struct ggml_tensor * op, size_t & size) override {
+         // not realy a GGML_TYPE_Q8_0 but same size.
+         switch (op->op) {
+@@ -4895,7 +4928,7 @@ class tensor_traits : public tensor_traits_base {
+ 
+ #if defined(__x86_64__) || defined(_M_X64)
+                     if constexpr (PARAM_TYPE == GGML_TYPE_Q8_1) {
+-                        const int64_t max_blk4 = (n_ids * ne12) / 4;
++                        const int64_t max_blk4 = (can_pad4_tail && mmid_pad2_enabled()) ? (n_ids * ne12) / 2 : (n_ids * ne12) / 4;
+                         if (max_blk4 > 0) {
+                             size = GGML_PAD(size, 64);
+                             size += (size_t) max_blk4 * 4 * nbw1;
+@@ -5250,7 +5283,7 @@ class tensor_traits : public tensor_traits_base {
+ 
+             expert_blk4_off[0] = 0;
+             for (int cur_a = 0; cur_a < n_as; ++cur_a) {
+-                expert_blk4_off[cur_a + 1] = expert_blk4_off[cur_a] + (matrix_row_counts[cur_a] / 4);
++                expert_blk4_off[cur_a + 1] = expert_blk4_off[cur_a] + mmid_blk4_count(matrix_row_counts[cur_a]);
+             }
+         }
+ 
+@@ -5264,12 +5297,14 @@ class tensor_traits : public tensor_traits_base {
+                 GGML_ASSERT(GGML_PAD(meta_end_off, 64) + (size_t) total_blk4 * 4 * nbw1 <= params->wsize);
+                 for (int cur_a = 0; cur_a < n_as; ++cur_a) {
+                     const int64_t g_base = expert_blk4_off[cur_a];
+-                    const int64_t ng     = matrix_row_counts[cur_a] / 4;
++                    const int64_t cne1   = matrix_row_counts[cur_a];
++                    const int64_t ng     = mmid_blk4_count(cne1);
+                     for (int64_t k = 0; k < ng; ++k) {
+                         if ((g_base + k) % nth != ith) { continue; }
+                         const block_q8_1 * rows4[4];
+                         for (int t = 0; t < 4; ++t) {
+-                            const struct mmid_row_mapping rm = MMID_MATRIX_ROW(cur_a, k * 4 + t);
++                            const int64_t idx = (k * 4 + t < cne1) ? (k * 4 + t) : (k * 4);
++                            const struct mmid_row_mapping rm = MMID_MATRIX_ROW(cur_a, idx);
+                             rows4[t] = (const block_q8_1 *) (wdata + (rm.i1 % ne11) * nbw1 + rm.i2 * nbw2);
+                         }
+                         void * dst4 = (void *) (packed4_buf + (size_t) (g_base + k) * 4 * nbw1);
+@@ -5312,27 +5347,46 @@ class tensor_traits : public tensor_traits_base {
+             int64_t ir1 = 0;
+ #if defined(__x86_64__) || defined(_M_X64)
+             if constexpr (PARAM_TYPE == GGML_TYPE_Q8_1) {
+-                const int64_t nr1_4 = nr1 - (nr1 % 4);
++                const int64_t ng = mmid_blk4_count(nr1);
+                 const char * packed4_cur = packed4_buf + (size_t) expert_blk4_off[cur_a] * 4 * nbw1;
+                 constexpr int64_t TILE_NC = 128; // multiple of NB_COLS (4 & 8); 2 KiB L1 stack scatter buffer
+                 alignas(32) float tmp_out[4 * TILE_NC];
+-                for (; ir1 < nr1_4; ir1 += 4) {
++                for (int64_t g = 0; g < ng; ++g) {
++                    ir1 = g * 4;
++                    const int n_valid = (int) MIN((int64_t) 4, nr1 - ir1);
+                     float * dst4[4];
+-                    for (int t = 0; t < 4; ++t) {
++                    for (int t = 0; t < n_valid; ++t) {
+                         const struct mmid_row_mapping rm = MMID_MATRIX_ROW(cur_a, ir1 + t);
+                         dst4[t] = (float *) ((char *) dst->data + (rm.i1 * nb1 + rm.i2 * nb2));
+                     }
+-                    const char * src1_blk4 = packed4_cur + (size_t) (ir1 / 4) * 4 * nbw1;
++                    const char * src1_blk4 = packed4_cur + (size_t) g * 4 * nbw1;
+                     for (int64_t col0 = src0_cur_start; col0 < src0_cur_end; col0 += TILE_NC) {
+                         const int64_t cur_nc = MIN(TILE_NC, src0_cur_end - col0);
+                         gemm<BLOC_TYPE, INTER_SIZE, NB_COLS, PARAM_TYPE>(
+                             ne00, tmp_out, (size_t) cur_nc,
+-                            src0_cur + col0 * nb01, src1_blk4, 4, (int) cur_nc);
+-                        for (int t = 0; t < 4; ++t) {
++                            src0_cur + col0 * nb01, src1_blk4, can_pad4_single ? n_valid : 4, (int) cur_nc);
++                        for (int t = 0; t < n_valid; ++t) {
+                             memcpy(dst4[t] + col0, tmp_out + (size_t) t * (size_t) cur_nc, (size_t) cur_nc * sizeof(float));
+                         }
+                     }
+                 }
++                ir1 = MIN(nr1, ng * 4);
++                if constexpr (is_kq3s_64) {
++                    const int64_t rem = nr1 - ir1;
++                    if (mmid_block2_enabled() && (rem == 2 || rem == 3)) {
++                        float * s_ptrs[3];
++                        const void * vy_ptrs[3];
++                        for (int t = 0; t < rem; ++t) {
++                            const struct mmid_row_mapping rm = MMID_MATRIX_ROW(cur_a, ir1 + t);
++                            s_ptrs[t]  = (float *) ((char *) dst->data + (rm.i1 * nb1 + rm.i2 * nb2)) + src0_cur_start;
++                            vy_ptrs[t] = (const void *) (wdata + ((rm.i1 % ne11) * nbw1 + rm.i2 * nbw2));
++                        }
++                        ggml_gemv_nb_kq3s_64_4x4_q8_1(
++                            ne00, s_ptrs, src0_cur + src0_cur_start * nb01, vy_ptrs,
++                            (int) rem, (int) (src0_cur_end - src0_cur_start));
++                        ir1 = nr1;
++                    }
++                }
+             }
+ #endif
+ 
+diff --git a/ggml/src/ggml-cpu/repack.h b/ggml/src/ggml-cpu/repack.h
+index c0351e3..3b424e5 100644
+--- a/ggml/src/ggml-cpu/repack.h
++++ b/ggml/src/ggml-cpu/repack.h
+@@ -325,6 +325,7 @@ void kettle_repack_q8_1_to_4x32(const block_q8_1 * const rows[4], void * GGML_RE
+ 
+ void ggml_gemv_kq3s_64_4x4_q8_1(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc);
+ void ggml_gemm_kq3s_64_4x4_q8_1(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc);
++void ggml_gemv_nb_kq3s_64_4x4_q8_1(int n, float * const * s_ptrs, const void * GGML_RESTRICT vx, const void * const * vy_ptrs, int nb, int nc);
+ void ggml_gemv_kq2_64s_8x4_q8_1(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc);
+ void ggml_gemm_kq2_64s_8x4_q8_1(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc);
+ void ggml_gemv_kq2_128s_8x4_q8_1(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc);

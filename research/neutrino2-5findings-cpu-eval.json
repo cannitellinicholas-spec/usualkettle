@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-12-27",
+  "suite": "Neutrino-2 Cross-Pollination: All 5 Findings + V10.1 BLOCK=2/3 on DDR4-3200 x86",
+  "hosts": {
+    "host_a": "Intel Core i9-13900KF (Raptor Lake, DDR4-3200, GFNI+AVX-VNNI, 37.92 GB/s, 4 P-core threads) + RTX 3090 (30B MoE INT4 Q4_K, q4_0 KV)",
+    "host_b": "Intel Core i9-10900 (Comet Lake, DDR4-3200, pure AVX2, 43.78 GB/s, 4 threads) + RTX 3090 (30B MoE INT4 Q4_K, q4_0 KV)"
+  },
+  "finding_1b_varrate_moe_microbench": {
+    "params": { "threads": 4, "layers_bench": 16, "layers_equiv": 40, "experts": 128, "top_k": 8, "K": 2048, "N": 512, "zipf_alpha": 1.1, "tokens": 48 },
+    "host_a": [
+      { "layout": "uniform_KQ3S_64", "bpw_eff": 3.250, "arena_mb": 2496.0, "ms_tok_40l": 14.17, "gbps": 28.85, "tok_s_40l": 70.55, "speedup_vs_kq3s": 1.000 },
+      { "layout": "tb_index_hot_KQ3S16_E8_48_KQ2_64", "bpw_eff": 2.793, "arena_mb": 1740.0, "ms_tok_40l": 11.85, "gbps": 29.66, "tok_s_40l": 84.40, "speedup_vs_kq3s": 1.196 },
+      { "layout": "tb_index_rare_KQ3S96_hot_E8_32", "bpw_eff": 2.420, "arena_mb": 2280.0, "ms_tok_40l": 10.33, "gbps": 29.49, "tok_s_40l": 96.84, "speedup_vs_kq3s": 1.372 },
+      { "layout": "tb_index_mixed_downKQ3S_hotE8_coldKQ2", "bpw_eff": 2.402, "arena_mb": 1704.0, "ms_tok_40l": 9.99, "gbps": 30.24, "tok_s_40l": 100.06, "speedup_vs_kq3s": 1.418 },
+      { "layout": "uniform_KLAT_E8_128", "bpw_eff": 2.125, "arena_mb": 1632.0, "ms_tok_40l": 8.68, "gbps": 30.81, "tok_s_40l": 115.23, "speedup_vs_kq3s": 1.633 },
+      { "layout": "uniform_KQ2_128S", "bpw_eff": 2.125, "arena_mb": 1632.0, "ms_tok_40l": 7.79, "gbps": 34.33, "tok_s_40l": 128.40, "speedup_vs_kq3s": 1.819 }
+    ],
+    "host_b": [
+      { "layout": "uniform_KQ3S_64", "bpw_eff": 3.250, "arena_mb": 2496.0, "ms_tok_40l": 16.15, "gbps": 25.32, "tok_s_40l": 61.91, "speedup_vs_kq3s": 1.000 },
+      { "layout": "uniform_KLAT_E8_128", "bpw_eff": 2.125, "arena_mb": 1632.0, "ms_tok_40l": 18.57, "gbps": 14.40, "tok_s_40l": 53.85, "speedup_vs_kq3s": 0.870 },
+      { "layout": "uniform_KQ2_128S", "bpw_eff": 2.125, "arena_mb": 1632.0, "ms_tok_40l": 10.87, "gbps": 24.59, "tok_s_40l": 91.98, "speedup_vs_kq3s": 1.486 }
+    ],
+    "isa_finding": "Host B (Comet Lake pure AVX2, no GFNI) must never use KLAT_E8_128 (-13% slower than KQ3S_64). KQ2_128S delivers +48.6% bandwidth throughput on pure AVX2."
+  },
+  "finding_2_tiered_hot32k_head": {
+    "env_var": "KETTLE_TWOSTAGE_HEAD_HOT_ROWS",
+    "geometry_kat_coder_v248320_k2048": {
+      "contiguous_64row_centroid_radius_ratio": 1.180,
+      "cosine_64cluster_centroid_radius_ratio": 0.970,
+      "onebit_wht64_g128_enorm_ratio": 0.600,
+      "onebit_wht64_row_enorm_ratio": 0.603,
+      "stage1_mb_flat_e8": 128.83,
+      "stage1_mb_hot32k_e8_tail_1bit_row": 71.27,
+      "dram_reduction_pct": -44.7
+    },
+    "host_a_kat_coder_64tok_greedy": [
+      { "mode": "HEAD=0_exact_q6k", "gen_tps": 9.70, "parity": "ref" },
+      { "mode": "HEAD=1_HOT=0_flat_e8", "build_ms": 1003.32, "coarse_mb": 128.83, "fallbacks_pct": 0.00, "mean_exact_rows": 64.00, "mean_head_ms": 4.000, "gen_tps": 10.43, "parity": "byte_exact" },
+      { "mode": "HEAD=1_HOT=32768_tiered_1bit", "build_ms": 760.60, "coarse_mb": 71.27, "fallbacks_pct": 0.00, "mean_exact_rows": 64.00, "mean_head_ms": 2.585, "gen_tps": 10.83, "parity": "byte_exact" }
+    ],
+    "host_a_all_e8_n3_ablation": {
+      "flat_e8_hot0": { "gen_tps": 22.27, "mean_head_ms": 4.298, "coarse_mb": 128.83, "fallbacks_pct": 0.00 },
+      "tiered_hot32768": { "gen_tps": 24.76, "mean_head_ms": 2.823, "coarse_mb": 71.27, "fallbacks_pct": 0.00, "e2e_gain_pct": 11.2 },
+      "tiered_hot16384": { "gen_tps": 24.42, "mean_head_ms": 2.930, "coarse_mb": 66.89, "fallbacks_pct": 0.00 }
+    },
+    "host_b_cyber_tiel_pure_avx2": {
+      "kettle_sam_8_flat_e8": { "mean_head_ms": 8.889, "gen_tps": 14.21, "fallbacks_pct": 0.00 },
+      "kettle_sam_8_hot32768": { "mean_head_ms": 4.194, "gen_tps": 13.94, "fallbacks_pct": 0.00, "head_delta_pct": -52.8 },
+      "draft_mtp_3_flat_e8": { "mean_head_ms": 8.814, "gen_tps": 14.27, "fallbacks_pct": 0.00 },
+      "draft_mtp_3_hot32768": { "mean_head_ms": 4.116, "gen_tps": 17.42, "fallbacks_pct": 0.00, "head_delta_pct": -53.3, "e2e_gain_pct": 22.1 }
+    }
+  },
+  "finding_3_native_draft_mtp": {
+    "source_model": "KAT-Coder-V2.5-Dev-MTP-APEX-i-quality-v2.gguf (19.70 GiB, qwen35moe 41L, nextn_predict_layers=1)",
+    "host_a_sweeps": [
+      { "model": "stock_mtp_apex", "size_gib": 19.70, "spec": "kettle-sam", "n_max": 8, "gen_tps": 12.30, "pp_tps": 18.45, "accept_pct": 39.1, "mean_len": 2.17, "head_ms": 2.551, "fb_pct": 0.00 },
+      { "model": "stock_mtp_apex", "size_gib": 19.70, "spec": "draft-mtp", "n_max": 3, "gen_tps": 17.56, "pp_tps": 16.65, "accept_pct": 59.3, "mean_len": 2.77, "head_ms": 2.459, "fb_pct": 0.00 },
+      { "model": "kat_coder_v25_mtp_kq3s64", "size_gib": 14.95, "spec": "draft-mtp", "n_max": 3, "gen_tps": 18.93, "pp_tps": 119.26, "accept_pct": 44.3, "mean_len": 2.33, "head_ms": 2.783, "fb_pct": 0.78 },
+      { "model": "kat_coder_v25_mtp_kq3s64", "size_gib": 14.95, "spec": "draft-mtp", "n_max": 4, "gen_tps": 16.35, "pp_tps": 111.82, "accept_pct": 35.6, "mean_len": 2.42, "head_ms": 2.953, "fb_pct": 1.05 },
+      { "model": "kat_coder_v25_mtp_mixed_e8", "size_gib": 12.53, "spec": "draft-mtp", "n_max": 3, "gen_tps": 22.23, "pp_tps": 124.64, "accept_pct": 54.9, "mean_len": 2.65, "head_ms": 2.965, "fb_pct": 0.00 },
+      { "model": "kat_coder_v25_mtp_mixed_e8", "size_gib": 12.53, "spec": "draft-mtp", "n_max": 4, "gen_tps": 21.81, "pp_tps": 130.93, "accept_pct": 49.1, "mean_len": 2.97, "head_ms": 2.736, "fb_pct": 0.00 },
+      { "model": "kat_coder_v25_mtp_mixed_e8", "size_gib": 12.53, "spec": "draft-mtp", "n_max": 5, "gen_tps": 19.69, "pp_tps": 130.14, "accept_pct": 40.3, "mean_len": 3.00, "head_ms": 2.796, "fb_pct": 0.00 },
+      { "model": "kat_coder_v25_mtp_all_e8", "size_gib": 10.63, "spec": "draft-mtp", "n_max": 3, "gen_tps": 24.76, "pp_tps": 135.95, "accept_pct": 58.1, "mean_len": 2.74, "head_ms": 2.823, "fb_pct": 0.00 },
+      { "model": "kat_coder_v25_mtp_all_e8", "size_gib": 10.63, "spec": "draft-mtp", "n_max": 4, "gen_tps": 22.91, "pp_tps": 141.22, "accept_pct": 50.1, "mean_len": 3.00, "head_ms": 2.914, "fb_pct": 0.00 }
+    ],
+    "host_b_sweeps": [
+      { "model": "cyber_tiel_35b_kq3s64", "spec": "draft-mtp", "n_max": 3, "block2": 0, "gen_tps": 17.42, "accept_pct": 55.6, "mean_len": 2.66, "head_ms": 4.116, "fb_pct": 0.00, "temp_c": 57 },
+      { "model": "cyber_tiel_35b_kq3s64", "spec": "draft-mtp", "n_max": 3, "block2": 1, "gen_tps": 17.98, "accept_pct": 55.6, "mean_len": 2.66, "head_ms": 4.099, "fb_pct": 0.00, "temp_c": 44 },
+      { "model": "kat_coder_v25_mtp_kq3s64", "spec": "draft-mtp", "n_max": 1, "block2": 1, "gen_tps": 17.04, "accept_pct": 82.7, "mean_len": 1.83, "head_ms": 4.268, "fb_pct": 0.00, "temp_c": 42 },
+      { "model": "kat_coder_v25_mtp_kq3s64", "spec": "draft-mtp", "n_max": 2, "block2": 1, "gen_tps": 17.21, "accept_pct": 63.7, "mean_len": 2.27, "head_ms": 4.194, "fb_pct": 0.00, "temp_c": 43 },
+      { "model": "kat_coder_v25_mtp_kq3s64", "spec": "draft-mtp", "n_max": 3, "block2": 0, "gen_tps": 14.55, "accept_pct": 48.4, "mean_len": 2.44, "head_ms": 4.266, "fb_pct": 0.82, "temp_c": 50 },
+      { "model": "kat_coder_v25_mtp_kq3s64", "spec": "draft-mtp", "n_max": 3, "block2": 1, "gen_tps": 14.91, "accept_pct": 48.4, "mean_len": 2.44, "head_ms": 4.359, "fb_pct": 0.82, "temp_c": 43 },
+      { "model": "kat_coder_v25_mtp_kq2_128s", "spec": "draft-mtp", "n_max": 2, "block2": 1, "gen_tps": 6.76, "accept_pct": 0.0, "mean_len": 1.00, "head_ms": 11.688, "fb_pct": 60.02, "status": "falsified" }
+    ]
+  },
+  "finding_4_eora_low_rank_residual": {
+    "status": "falsified",
+    "reason": "MoE expert singular spectra are flat (s0/s16 = 1.51-2.08; top-16 energy 6.5-15.7%), costing +0.23..1.25 bpw and +11.3..21.4% latency for only +0.28..1.35 dB SQNR.",
+    "svd_results": [
+      { "model": "cascade3_q8_0", "layer": "blk.15.ffn_down_exps", "K": 1856, "M": 2688, "sv_e16_pct": 7.28, "bpw_r16": 0.2332, "kq3s_base_db": 13.20, "kq3s_mse_db": 14.68, "eora16_gain_db": 0.33, "eora32_gain_db": 0.54 },
+      { "model": "cascade3_q8_0", "layer": "blk.29.ffn_down_exps", "K": 1856, "M": 2688, "sv_e16_pct": 6.49, "bpw_r16": 0.2332, "kq3s_base_db": 13.23, "kq3s_mse_db": 14.71, "eora16_gain_db": 0.28, "eora32_gain_db": 0.47 },
+      { "model": "kat_coder_q6_k", "layer": "blk.0.ffn_down_exps", "K": 512, "M": 2048, "sv_e16_pct": 15.68, "bpw_r16": 0.6250, "kq3s_base_db": 8.55, "kq3s_mse_db": 10.61, "e8_proxy_db": 10.76, "eora16_gain_db": 0.74, "eora32_gain_db": 1.35 },
+      { "model": "kat_coder_q6_k", "layer": "blk.39.ffn_down_exps", "K": 512, "M": 2048, "sv_e16_pct": 10.00, "bpw_r16": 0.6250, "kq3s_base_db": 12.93, "kq3s_mse_db": 14.43, "e8_proxy_db": 10.80, "eora16_gain_db": 0.56, "eora32_gain_db": 0.97 }
+    ],
+    "latency_overhead_pct": {
+      "host_a": { "r16": 13.8, "r32": 16.2 },
+      "host_b": { "r16": 11.3, "r32": 21.4 }
+    },
+    "bonus_discovery": "On KAT-Coder blk.0.ffn_down_exps (Q6_K), WHT-64 KLAT_E8_128 (2.125 bpw) scored 10.76 dB vs unrotated KQ3S_64 (3.25 bpw) 8.55 dB (+2.21 dB at 35% fewer bits)."
+  },
+  "finding_5_mmid_pad2_and_v10_1_block2": {
+    "pad2_cascade3_host_a_parity": "byte_exact",
+    "pad2_cascade3_host_a_pp": [
+      { "pp": 2, "pad2_0": 24.45, "pad2_1": 22.46 },
+      { "pp": 3, "pad2_0": 22.91, "pad2_1": 22.27 },
+      { "pp": 4, "pad2_0": 28.62, "pad2_1": 30.58, "delta_pct": 6.8 },
+      { "pp": 6, "pad2_0": 37.95, "pad2_1": 37.53 },
+      { "pp": 8, "pad2_0": 39.19, "pad2_1": 43.37, "delta_pct": 10.7 },
+      { "pp": 16, "pad2_0": 50.02, "pad2_1": 54.71, "delta_pct": 9.4 }
+    ],
+    "pad2_e2e_all_e8_n3_host_a": { "pad2_0": 24.15, "pad2_1": 24.76, "delta_pct": 2.5 },
+    "block2_parity": "30/30 bit-exact (max_abs=0.000e+00, nmse=0.000e+00) on both Host A (GFNI+VNNI) and Host B (pure AVX2)",
+    "block2_e2e": {
+      "host_a_kq3s64_n3": { "b2_0": 19.10, "b2_1": 19.18, "delta_pct": 0.4 },
+      "host_a_all_e8_n3": { "b2_0": 24.00, "b2_1": 23.65, "delta_pct": -1.4 },
+      "host_b_kq3s64_n3": { "b2_0": 14.55, "b2_1": 14.91, "delta_pct": 2.5 },
+      "host_b_cyber_tiel_n3": { "b2_0": 17.42, "b2_1": 17.98, "delta_pct": 3.2 }
+    }
+  },
+  "opencode_xhigh_3task_eval": {
+    "host_a_baseline_champion": { "model": "KAT-Coder-V2.5-Dev-Q3_K_M", "spec": "kettle-sam n_max=8", "passed": "3/3", "task_a_s": 188.34, "task_b_s": 190.82, "task_c_s": 123.72, "total_s": 502.88, "conc_cpu_cs": 15.24, "gpu_dip_pct": -0.11 },
+    "host_a_results": [
+      { "model": "kat-coder-v25-mtp-all-e8", "size_gib": 10.63, "passed": "2/3", "task_a_s": 149.15, "task_b_s": 279.90, "task_c_s": 300.03, "task_c_to": true, "conc_cpu_cs": 19.81, "gpu_solo_cs": 96.00, "gpu_conc_cs": 98.69, "gpu_dip_pct": 2.80 },
+      { "model": "kat-coder-v25-mtp-mixed-e8", "size_gib": 12.53, "passed": "2/3", "task_a_s": 139.21, "task_b_s": 300.04, "task_b_to": true, "task_c_s": 147.13, "conc_cpu_cs": 20.09, "gpu_solo_cs": 96.67, "gpu_conc_cs": 97.50, "gpu_dip_pct": 0.86 },
+      { "model": "kat-coder-v25-mtp-kq3s64", "size_gib": 14.95, "passed": "3/3", "task_a_s": 147.96, "task_b_s": 86.09, "task_c_s": 119.27, "total_s": 353.32, "conc_cpu_cs": 19.88, "gpu_solo_cs": 97.63, "gpu_conc_cs": 97.39, "gpu_dip_pct": -0.25, "champion": true }
+    ],
+    "host_b_results": [
+      { "model": "kat-coder-v25-mtp-kq3s64", "n_max": 2, "size_gib": 14.95, "passed": "1/3", "task_a_s": 300.01, "task_b_s": 300.02, "task_c_s": 300.03, "conc_cpu_cs": 15.86, "gpu_solo_cs": 41.94, "gpu_conc_cs": 43.79, "gpu_dip_pct": 4.41, "head_tokens": 16233, "head_fb_pct": 0.70, "head_ms": 4.412, "temp_c": 42 }
+    ]
+  }
+}
