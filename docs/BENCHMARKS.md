@@ -172,3 +172,44 @@ Combines commits `e971f05` + `df3fe5e` (`TAG_SPEC_AVOID_DRAFT_REEVAL` + `Q8_1` p
 
 - **Thermal Guard Verification:** A subsequent `cfg2_kettle_5p_solo` window tripped our conservative `80.0°C` safety watchdog (`82.0°C` package under burst PL2 `224W` on the Aurora R11 chassis with `fan3 ≈ 511 RPM` BIOS auto) and cleanly aborted with `delta_throttle_count = 0`, `RAPL` untouched, `pwm3_enable = 2`, and live GPU `PID` untouched (`swap_delta_mib = 45.74 MiB` observed at abort). **`4P [1-4]` (`64–68°C` steady concurrent, `64.9 W` PL1)** is therefore the recommended sustained coexistence configuration on `i9-10900` Aurora R11 hardware.
 - **Key Microarchitectural Lesson:** Hardware `uncore_imc` counters explain the whole table — on Comet Lake without `GFNI`, software `vpshufb` E8 decoding is compute-bound (`12.7 GB/s` DRAM read), which keeps IMC RPQ latency near idle so the RTX 3090 loses only **`-0.30%` throughput and `+4.7 ms` TTFT** (vs **`-3.86%` and `+30.3 ms`** under naive stock `-t 10` at `33.97 GB/s`). On Raptor Lake with hardware `GFNI + AVX-VNNI`, `KLAT_E8_128` flips to DRAM-bound (`19.24 tok/s` `8P` / `18.79 tok/s` `4P`).
+
+---
+
+## 10. Hardware IMC Bandwidth Reconciliation & Cascade-3 30B-A3B (`KQ3S_64`) Evaluation
+
+### 10.1 Hardware `uncore_imc` Reconciliation (`Qwen2.5-7B-Instruct KLAT_E8_128`, Host A)
+
+Earlier prose divided `2.37 GB` total model bytes by wall-clock time to estimate `45.60 GB/s` at `19.24 tok/s` (exceeding the `37.92 GB/s` DDR4-3200 read ceiling). Using direct `uncore_imc_free_running/data_read/` counter deltas (`n=160 − n=32`, isolating `128` decode tokens from load/prefill), the exact DRAM traffic per token matches the active weight budget (`body + output.weight` for `ts=0`, `body + coarse_head` for `ts=1`, excluding `306.56 MB` `token_embd`):
+
+| Config (`i9-13900KF`) | Measured `MiB/tok` | Predicted `MiB/tok` | Error | `tok/s` | HW IMC Read (`GB/s`) |
+|---|---:|---:|---:|---:|---:|
+| **`4P` `ts=0`** | `2,078.57` | `2,080.61` | `-0.10%` | `15.47` | `33.71` |
+| **`4P` `ts=1`** | **`1,794.31` (`1.881 GB`)** | **`1,792.32`** | **`+0.11%`** | `18.42` | `34.65` |
+| **`8P` `ts=0`** | `2,108.06` | `2,080.61` | `+1.32%` | `16.02` | `35.41` |
+| **`8P` `ts=1`** | `1,816.21` (`1.904 GB`) | `1,792.32` | `+1.33%` | `18.60` | `35.41` |
+
+At `19.24 tok/s` (`8P` `llama-completion`, `ts=1`), the reconciled physical DRAM read rate is `19.24 × 1.881 =` **`36.19 GB/s` (`95.4%` of `37.92 GB/s`)** — completely consistent with the hardware DDR4-3200 roofline.
+
+### 10.2 Cascade-3 30B-A3B (`nemotron_h_moe`, `31.58 B` total / `~3.5 B` active) Quality & Dual-Host Matrix
+
+Quantized directly from `Q8_0` (`33.586 GB`, not requantized from `Q4`) and evaluated on WikiText-2 (`8×512`, `MemorySwapMax=0` cgroup):
+
+| Variant | Size (`GB`) | Active `ts=1` (`GB`) | WikiText-2 PPL (`± stderr`) | `ts=0 vs ts=1` Greedy Mismatch | Notes |
+|---|---:|---:|---:|---:|---|
+| **`Q8_0` reference** | `33.586` | `3.200` | **`9.4855 ± 0.59927`** | — | Host A reference |
+| **`Q4_0 / Q8_0`** | `18.898` | `2.393` | **`9.4945 ± 0.59838`** | — | Host B baseline |
+| **`M1_exp` (`KQ3S_64` experts)** | `14.308` | `2.296` | `10.6856 ± 0.68815` | `0` | `4P tg128 = 14.29 tok/s` |
+| **`M1.2_q50` (`KQ3S_64` mix)** | **`13.802`** | **`1.790`** | **`10.9460 ± 0.69870`** | **`0`** | Primary eval model |
+| **`M1.5_ssmq4`** | `13.562` | `1.550` | `17.8009 ± 1.21344` | — | Discarded (quality cliff) |
+| **`M2_alllin`** | `13.423` | `1.411` | `897.8607 ± 77.3359` | — | Discarded (collapse) |
+
+**Root-cause audit (`KQ3S_64` PPL gap):** `ggml-quants.c:3532 quantize_row_kq3s_64_ref` uses naive `d = amax / 3.5f` over 64 weights with **no clipping/MSE search** and **`UNUSED(quant_weights)` (no imatrix)** — a clear, wire-compatible Phase-1 quality fix before further aggressive quantization.
+
+**Dual-host `M1.2_q50` `llama-bench` & Live HTTP/SSE Coexistence (`15 s` windows, `0` thermal throttles):**
+
+| Host | `4P ts=0` `tg128` | `4P ts=1` `tg128` | `8P ts=1` `tg128` | GPU Solo (`c/s`) | CPU `cfg2` Solo (`c/s` / IMC R) | Concurrent GPU `cfg4` (`Δ` / TTFT) | Concurrent CPU `cfg4` (`c/s` / IMC R) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Host A (`i9-13900KF` + 3090 Ti)** | `15.33` | **`17.25`** | **`17.68`** | `135.70 / 136.24` | `14.61` (`31.77 GB/s`) | `127.50 / 128.57` (`-5.83%`, `64.8` vs `67.9 ms`) | **`+12.94 / +13.02`** (`28.83 GB/s`) |
+| **Host B (`i9-10900` + 3090)** | `13.05` | **`14.50`** | **`16.93`** | `46.24 / 46.37` | `12.75` (`28.54 GB/s`) | **`45.65 / 45.76` (`-1.30%`, `61.4` vs `66.6 ms`)** | **`+11.98 / +12.53`** (`27.97 GB/s`) |
+
+*(Host B `cfg1` `Q4_0/Q8_0` `-nr` solo control: `3.13 c/s`, `IMC R 10.68 GB/s`, TTFT `3,609 ms` mean vs `M1.2_q50` `734 ms`.)*

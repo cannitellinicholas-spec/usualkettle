@@ -54,7 +54,11 @@ Measured over matched `15 s` SSE windows (`2 s` warmup), `5×` cold-prefix TTFT 
 | **`Mode A coop_ring` (Wait-Free SHM, ABI v1 `754,688 B`)** | `0` stalls / `0` torn | IPC+verify **`p50 = 0.45 µs`** (`p95 = 1.85 µs`) | `SIGKILL`-safe (`pre=200, post=0, torn=0`) |
 | **`PREFETCHNTA` Honest Falsification** | `-7.54%` / `-7.63%` | `7.58` | Bypassed L2 AMP under locked `MSR 0x1A4=0` → **`KETTLE_USE_NTA=0`** |
 
-Full methodology, raw tables, Comet Lake `kettle-bench`/`kettle-tune` outputs, and falsification logs: **[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)**.
+Full methodology, raw tables, Comet Lake `kettle-bench`/`kettle-tune` outputs, Cascade-3 30B-A3B `KQ3S_64` + `uncore_imc` reconciliation, and falsification logs: **[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)**.
+
+**Papers & write-ups:**
+- **[Technical Paper (`docs/TECHNICAL_PAPER.md`)](docs/TECHNICAL_PAPER.md)** — full manuscript with architecture, proofs, dual-host matrices, and negative results ([web version](https://usual.works/research/usualkettle-paper))
+- **[Plain-English Guide (`docs/PLAIN_ENGLISH.md`)](docs/PLAIN_ENGLISH.md)** — accessible overview of how UsualKettle works ([web version](https://usual.works/research/usualkettle))
 
 <table>
   <tr>
