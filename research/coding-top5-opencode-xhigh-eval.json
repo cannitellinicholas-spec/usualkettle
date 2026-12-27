@@ -1,0 +1,454 @@
+{
+  "date": "2026-12-27",
+  "config": "-ngl 0 -np 1 -c 32768 -t 4 -tb 7 -fa on --cache-type-k q4_0 --cache-type-v q4_0 --poll 0 --jinja (GPU :18081 also q4_0 KV)",
+  "spec_smoke_ring_hpp": [
+    {
+      "host": "host_a",
+      "model": "KAT-Coder-V2.5-Dev-Q3_K_M",
+      "spec": "kettle-sam n_max=8",
+      "decode_cs": 18.2,
+      "peak_3s_cs": 21.11,
+      "accept_rate": 0.84685,
+      "mean_len": 4.24,
+      "head_ms": 4.506,
+      "fallbacks_pct": 0.0
+    },
+    {
+      "host": "host_a",
+      "model": "KAT-Coder-V2.5-Dev-Q3_K_M",
+      "spec": "kettle-sam,draft-simple(Qwen3.5-0.8B-Q4_0)",
+      "decode_cs": 10.95,
+      "peak_3s_cs": 14.76,
+      "accept_rate": 0.45783,
+      "mean_len": 2.64,
+      "head_ms": 3.579,
+      "fallbacks_pct": 0.0
+    },
+    {
+      "host": "host_a",
+      "model": "Gemma-4-26B-A4B-it-UD-IQ4_XS",
+      "spec": "draft-mtp(mtp-gemma-4-26B-A4B-it)",
+      "decode_cs": 11.8,
+      "peak_3s_cs": 16.05,
+      "accept_rate": 0.67718,
+      "mean_len": 3.68,
+      "head_ms": 4.577,
+      "fallbacks_pct": 0.0
+    },
+    {
+      "host": "host_a",
+      "model": "Gemma-4-26B-A4B-it-UD-IQ4_XS",
+      "spec": "kettle-sam n_max=8",
+      "decode_cs": 10.12,
+      "peak_3s_cs": 10.33,
+      "accept_rate": 0.33333,
+      "mean_len": 2.0,
+      "head_ms": 6.149,
+      "fallbacks_pct": 0.0
+    },
+    {
+      "host": "host_a",
+      "model": "Cascade-3 M1.2_q50",
+      "spec": "kettle-sam n_max=8",
+      "decode_cs": 15.46,
+      "peak_3s_cs": 16.3,
+      "accept_rate": 0.38667,
+      "mean_len": 2.16,
+      "head_ms": 3.066,
+      "fallbacks_pct": 0.0
+    },
+    {
+      "host": "host_a",
+      "model": "GLM-4.7-Flash-UD-Q3_K_XL",
+      "spec": "kettle-sam n_max=8",
+      "decode_cs": 12.72,
+      "peak_3s_cs": 13.29,
+      "accept_rate": 0.0,
+      "mean_len": 1.0,
+      "head_ms": 3.881,
+      "fallbacks_pct": 15.68
+    },
+    {
+      "host": "host_b",
+      "model": "Cyber-Tiel-Coder-35B-KQ3S64",
+      "spec": "kettle-sam n_max=8",
+      "decode_cs": 14.36,
+      "peak_3s_cs": 17.13,
+      "accept_rate": 0.57426,
+      "mean_len": 2.76,
+      "head_ms": 8.923,
+      "fallbacks_pct": 0.0
+    }
+  ],
+  "dossier_empirical_findings": {
+    "kq3s_64_hoisted_vpmaddwd_test": "run=1170 no-kernel=0 fail=0 worst_nmse=0.00e+00 batch-size-dependent=0",
+    "kq3s_64_unweighted_mse_shrink_falsification": {
+      "amax_div_3p5_f16_kv_ppl": 10.946,
+      "amax_div_3p5_q4_0_kv_ppl": 12.1075,
+      "unweighted_shrink_f16_kv_ppl": 13.7447,
+      "unweighted_shrink_q4_0_kv_ppl": 16.078,
+      "action": "Gated MSE+ALS shrink strictly on imatrix quant_weights != NULL"
+    },
+    "twostage_head_unrotated_kq3s_falsification": {
+      "cml_e8_head_ms": 10.173,
+      "cml_e8_fallbacks_pct": 0.0,
+      "cml_kq3s_head_ms": 16.281,
+      "cml_kq3s_fallbacks_pct": 63.27,
+      "action": "Kept WHT-64 e8 default for K%128==0; relaxed K%64==0 for non-128 heads"
+    }
+  },
+  "host_a_i9_13900kf": [
+    {
+      "host": "host_a",
+      "model": "kat-coder-v2.5-dev-q3km",
+      "status": "ok",
+      "gpu_solo_cs": 95.7,
+      "conc_cpu_cs": 15.24,
+      "conc_cpu_ttft_ms": 797.5,
+      "code_sse_cs": null,
+      "conc_gpu_cs": 95.59,
+      "gpu_dip_pct": -0.11,
+      "tasks_passed": 3,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": true,
+          "time_s": 188.34,
+          "timed_out": false
+        },
+        {
+          "task": "task_b",
+          "passed": true,
+          "time_s": 190.82,
+          "timed_out": false
+        },
+        {
+          "task": "task_c",
+          "passed": true,
+          "time_s": 123.72,
+          "timed_out": false
+        }
+      ],
+      "twostage_stats": "[kettle-twostage-head] builds=1 build_ms=1008.23 coarse_mb=128.83 tokens=5850 certified=5850 fallbacks=0 (0.00%) mean_exact_rows=64.00 mean_head_ms=4.329 z=6.00 first=64 max_rows=4096 margin=0.00 max_batch=8",
+      "draft_acceptance": ""
+    },
+    {
+      "host": "host_a",
+      "model": "cascade3-kq3s64-m12-q50",
+      "status": "ok",
+      "gpu_solo_cs": 97.03,
+      "conc_cpu_cs": 15.02,
+      "conc_cpu_ttft_ms": 701.5,
+      "code_sse_cs": null,
+      "conc_gpu_cs": 96.66,
+      "gpu_dip_pct": -0.38,
+      "tasks_passed": 0,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": false,
+          "time_s": 300.01,
+          "timed_out": true
+        },
+        {
+          "task": "task_b",
+          "passed": false,
+          "time_s": 300.01,
+          "timed_out": true
+        },
+        {
+          "task": "task_c",
+          "passed": false,
+          "time_s": 300.01,
+          "timed_out": true
+        }
+      ],
+      "twostage_stats": "",
+      "draft_acceptance": ""
+    },
+    {
+      "host": "host_a",
+      "model": "glm-4.7-flash-ud-q3kxl",
+      "status": "ok",
+      "gpu_solo_cs": 94.29,
+      "conc_cpu_cs": 14.15,
+      "conc_cpu_ttft_ms": 393.7,
+      "code_sse_cs": null,
+      "conc_gpu_cs": 96.8,
+      "gpu_dip_pct": 2.66,
+      "tasks_passed": 0,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": false,
+          "time_s": 300.02,
+          "timed_out": true
+        },
+        {
+          "task": "task_b",
+          "passed": false,
+          "time_s": 300.1,
+          "timed_out": true
+        },
+        {
+          "task": "task_c",
+          "passed": false,
+          "time_s": 300.1,
+          "timed_out": true
+        }
+      ],
+      "twostage_stats": "[kettle-twostage-head] builds=1 build_ms=633.38 coarse_mb=80.35 tokens=6327 certified=4849 fallbacks=1478 (23.36%) mean_exact_rows=406.96 mean_head_ms=4.607 z=6.00 first=64 max_rows=4096 margin=0.00 max_batch=8",
+      "draft_acceptance": ""
+    },
+    {
+      "host": "host_a",
+      "model": "gemma-4-26b-a4b-ud-iq4xs",
+      "status": "ok",
+      "gpu_solo_cs": 96.23,
+      "conc_cpu_cs": 11.2,
+      "conc_cpu_ttft_ms": 1144.2,
+      "code_sse_cs": null,
+      "conc_gpu_cs": 95.92,
+      "gpu_dip_pct": -0.32,
+      "tasks_passed": 0,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": false,
+          "time_s": 300.01,
+          "timed_out": true
+        },
+        {
+          "task": "task_b",
+          "passed": false,
+          "time_s": 300.04,
+          "timed_out": true
+        },
+        {
+          "task": "task_c",
+          "passed": false,
+          "time_s": 300.05,
+          "timed_out": true
+        }
+      ],
+      "twostage_stats": "[kettle-twostage-head] builds=2 build_ms=1843.04 coarse_mb=255.00 tokens=18430 certified=18426 fallbacks=4 (0.02%) mean_exact_rows=65.50 mean_head_ms=4.530 z=6.00 first=64 max_rows=4096 margin=0.00 max_batch=8",
+      "draft_acceptance": ""
+    },
+    {
+      "host": "host_a",
+      "model": "qwen4-35b-a3b-ud-iq3xxs",
+      "status": "ok",
+      "gpu_solo_cs": 96.26,
+      "conc_cpu_cs": 9.83,
+      "conc_cpu_ttft_ms": 869.1,
+      "code_sse_cs": null,
+      "conc_gpu_cs": 96.85,
+      "gpu_dip_pct": 0.61,
+      "tasks_passed": 1,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": false,
+          "time_s": 300.04,
+          "timed_out": true
+        },
+        {
+          "task": "task_b",
+          "passed": false,
+          "time_s": 300.03,
+          "timed_out": true
+        },
+        {
+          "task": "task_c",
+          "passed": true,
+          "time_s": 300.01,
+          "timed_out": true
+        }
+      ],
+      "twostage_stats": "[kettle-twostage-head] builds=1 build_ms=1011.57 coarse_mb=128.83 tokens=10405 certified=10405 fallbacks=0 (0.00%) mean_exact_rows=64.00 mean_head_ms=4.293 z=6.00 first=64 max_rows=4096 margin=0.00 max_batch=8",
+      "draft_acceptance": ""
+    }
+  ],
+  "host_b_i9_10900": [
+    {
+      "host": "host_b",
+      "model": "cyber-tiel-coder-35b-kq3s64",
+      "status": "ok",
+      "gpu_solo_cs": 44.0,
+      "conc_cpu_cs": 12.4,
+      "conc_cpu_ttft_ms": 2384.8,
+      "code_sse_cs": 13.0,
+      "conc_gpu_cs": 44.11,
+      "gpu_dip_pct": 0.25,
+      "tasks_passed": 1,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": true,
+          "time_s": 300.0,
+          "timed_out": true
+        },
+        {
+          "task": "task_b",
+          "passed": false,
+          "time_s": 300.11,
+          "timed_out": true
+        },
+        {
+          "task": "task_c",
+          "passed": false,
+          "time_s": 300.03,
+          "timed_out": true
+        }
+      ],
+      "twostage_stats": "[kettle-twostage-head] builds=1 build_ms=1442.16 coarse_mb=128.83 tokens=9329 certified=9329 fallbacks=0 (0.00%) mean_exact_rows=64.00 mean_head_ms=9.465 z=6.00 first=64 max_rows=4096 margin=0.00 max_batch=8",
+      "draft_acceptance": "13.38.785.367 I slot print_timing: id  0 | task 5910 | draft acceptance = 0.75000 (    9 accepted /    12 generated), mean len =  3.25\n13.44.007.660 I slot print_timing: id  0 | task 6059 | draft acceptance = 0.72727 (   24 accepted /    33 generated), mean len =  3.18\n17.00.608.993 I slot print_timing: id  0 | task 6086 | draft acceptance = 0.00000 (    0 accepted /     3 generated), mean len =  1.00"
+    },
+    {
+      "host": "host_b",
+      "model": "kat-coder-v2.5-dev-q3km",
+      "status": "ok",
+      "gpu_solo_cs": 44.94,
+      "conc_cpu_cs": 13.75,
+      "conc_cpu_ttft_ms": 623.7,
+      "code_sse_cs": 12.28,
+      "conc_gpu_cs": 44.21,
+      "gpu_dip_pct": -1.62,
+      "tasks_passed": 3,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": true,
+          "time_s": 233.9,
+          "timed_out": false
+        },
+        {
+          "task": "task_b",
+          "passed": true,
+          "time_s": 300.08,
+          "timed_out": true
+        },
+        {
+          "task": "task_c",
+          "passed": true,
+          "time_s": 208.0,
+          "timed_out": false
+        }
+      ],
+      "twostage_stats": "[kettle-twostage-head] builds=1 build_ms=1400.38 coarse_mb=128.83 tokens=6562 certified=6562 fallbacks=0 (0.00%) mean_exact_rows=64.00 mean_head_ms=9.452 z=6.00 first=64 max_rows=4096 margin=0.00 max_batch=8",
+      "draft_acceptance": "7.37.595.951 I slot print_timing: id  0 | task 1976 | draft acceptance = 0.00000 (    0 accepted /     3 generated), mean len =  1.00\n10.00.194.055 I slot print_timing: id  0 | task 4662 | draft acceptance = 0.33333 (    2 accepted /     6 generated), mean len =  2.00\n10.14.355.085 I slot print_timing: id  0 | task 4663 | draft acceptance = 0.85714 (   18 accepted /    21 generated), mean len =  3.57"
+    },
+    {
+      "host": "host_b",
+      "model": "cascade3-kq3s64-m12-q50",
+      "status": "ok",
+      "gpu_solo_cs": 44.99,
+      "conc_cpu_cs": 12.3,
+      "conc_cpu_ttft_ms": 1205.7,
+      "code_sse_cs": 11.45,
+      "conc_gpu_cs": 44.19,
+      "gpu_dip_pct": -1.78,
+      "tasks_passed": 0,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": false,
+          "time_s": 300.1,
+          "timed_out": true
+        },
+        {
+          "task": "task_b",
+          "passed": false,
+          "time_s": 300.01,
+          "timed_out": true
+        },
+        {
+          "task": "task_c",
+          "passed": false,
+          "time_s": 300.01,
+          "timed_out": true
+        }
+      ],
+      "twostage_stats": "[kettle-twostage-head] builds=1 build_ms=928.73 coarse_mb=89.25 tokens=8408 certified=8408 fallbacks=0 (0.00%) mean_exact_rows=64.01 mean_head_ms=6.625 z=6.00 first=64 max_rows=4096 margin=0.00 max_batch=8",
+      "draft_acceptance": "9.07.880.752 I slot print_timing: id  0 | task 2322 | draft acceptance = 0.71667 (   43 accepted /    60 generated), mean len =  3.69\n13.37.587.531 I slot print_timing: id  0 | task 4002 | draft acceptance = 0.59649 (   34 accepted /    57 generated), mean len =  3.27\n15.21.657.095 I slot print_timing: id  0 | task 4003 | draft acceptance = 0.61905 (   13 accepted /    21 generated), mean len =  2.86"
+    },
+    {
+      "host": "host_b",
+      "model": "glm-4.7-flash-ud-q3kxl",
+      "status": "ok",
+      "gpu_solo_cs": 44.79,
+      "conc_cpu_cs": 12.21,
+      "conc_cpu_ttft_ms": 589.5,
+      "code_sse_cs": 9.55,
+      "conc_gpu_cs": 44.53,
+      "gpu_dip_pct": -0.58,
+      "tasks_passed": 0,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": false,
+          "time_s": 300.02,
+          "timed_out": true
+        },
+        {
+          "task": "task_b",
+          "passed": false,
+          "time_s": 300.06,
+          "timed_out": true
+        },
+        {
+          "task": "task_c",
+          "passed": false,
+          "time_s": 300.1,
+          "timed_out": true
+        }
+      ],
+      "twostage_stats": "[kettle-twostage-head] builds=1 build_ms=903.30 coarse_mb=80.35 tokens=4522 certified=3684 fallbacks=838 (18.53%) mean_exact_rows=342.52 mean_head_ms=7.370 z=6.00 first=64 max_rows=4096 margin=0.00 max_batch=8",
+      "draft_acceptance": "2.42.258.553 I slot print_timing: id  0 | task 457 | draft acceptance = 0.00000 (    0 accepted /     3 generated), mean len =  1.00\n8.12.503.451 I slot print_timing: id  0 | task 1401 | draft acceptance = 0.33333 (    2 accepted /     6 generated), mean len =  2.00"
+    },
+    {
+      "host": "host_b",
+      "model": "gemma-4-26b-a4b-ud-iq4xs",
+      "status": "ok",
+      "gpu_solo_cs": 45.08,
+      "conc_cpu_cs": 6.58,
+      "conc_cpu_ttft_ms": 1571.3,
+      "code_sse_cs": 6.83,
+      "conc_gpu_cs": 44.33,
+      "gpu_dip_pct": -1.66,
+      "tasks_passed": 0,
+      "tasks_total": 3,
+      "tasks": [
+        {
+          "task": "task_a",
+          "passed": false,
+          "time_s": 300.01,
+          "timed_out": true
+        },
+        {
+          "task": "task_b",
+          "passed": false,
+          "time_s": 300.1,
+          "timed_out": true
+        },
+        {
+          "task": "task_c",
+          "passed": false,
+          "time_s": 300.01,
+          "timed_out": true
+        }
+      ],
+      "twostage_stats": "[kettle-twostage-head] builds=2 build_ms=2675.53 coarse_mb=255.00 tokens=11433 certified=11431 fallbacks=2 (0.02%) mean_exact_rows=64.69 mean_head_ms=9.863 z=6.00 first=64 max_rows=4096 margin=0.00 max_batch=8",
+      "draft_acceptance": "5.55.259.987 I slot print_timing: id  0 | task 448 | draft acceptance = 0.55769 (   29 accepted /    52 generated), mean len =  3.23\n9.56.060.924 I slot print_timing: id  0 | task 476 | draft acceptance = 0.62637 ( 1140 accepted /  1820 generated), mean len =  3.51\n14.22.809.169 I slot print_timing: id  0 | task 939 | draft acceptance = 0.58807 (  828 accepted /  1408 generated), mean len =  3.35"
+    }
+  ]
+}

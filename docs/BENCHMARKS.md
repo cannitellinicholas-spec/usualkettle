@@ -213,3 +213,50 @@ Quantized directly from `Q8_0` (`33.586 GB`, not requantized from `Q4`) and eval
 | **Host B (`i9-10900` + 3090)** | `13.05` | **`14.50`** | **`16.93`** | `46.24 / 46.37` | `12.75` (`28.54 GB/s`) | **`45.65 / 45.76` (`-1.30%`, `61.4` vs `66.6 ms`)** | **`+11.98 / +12.53`** (`27.97 GB/s`) |
 
 *(Host B `cfg1` `Q4_0/Q8_0` `-nr` solo control: `3.13 c/s`, `IMC R 10.68 GB/s`, TTFT `3,609 ms` mean vs `M1.2_q50` `734 ms`.)*
+
+---
+
+## 11. Dec 2026 Top-5 Coding MoE Bakeoff (OpenCode `xhigh` + Spec Decode + `q4_0` KV) & Dossier Empirical Findings
+
+All runs executed concurrently with the primary 30B MoE INT4 `Q4_K` GPU server (`:18081`, **`q4_0` KV cache**) active, CPU sidecar (`:18082`) configured with **`-ngl 0 -np 1 -c 32768 -t 4 -tb 7 -fa on --cache-type-k q4_0 --cache-type-v q4_0 --poll 0 --jinja`**, `KETTLE_TWOSTAGE_HEAD=1`, `7P` P-core pinning (zero E-cores), `nice 15`, `MemorySwapMax=0`, and `300 s` timeout per OpenCode `xhigh` agentic coding task (`task_a`: multi-file Python TTL cache concurrency/boundary bug; `task_b`: interval merge + lexicographic topo scheduler w/ cycles; `task_c`: C++20 `ByteRing` wraparound/overflow/OOB under ASan/UBSan).
+
+### 11.1 Speculative-Decoding Smoke Matrix (`4P/7P`, `q4_0` KV, `ring.hpp` Code Edit)
+
+| Host | Model | Spec Mode | Decode (`c/s`) | Peak `3s` (`c/s`) | Accept (Mean Len) | Head (`ms` / `fb%`) |
+|---|---|---|---:|---:|---|---|
+| **Host A** | **`KAT-Coder-V2.5-Dev-Q3_K_M`** | **`kettle-sam` (`n_max=8`)** | **`18.20`** | **`21.11`** | **`84.7%` (`4.24`)** | **`4.51` / `0.00%`** |
+| Host A | `KAT-Coder-V2.5-Dev-Q3_K_M` | `kettle-sam,draft-simple(Qwen3.5-0.8B-Q4_0)` | `10.95` | `14.76` | `45.8%` (`2.64`) | `3.58` / `0.00%` |
+| **Host A** | **`Gemma-4-26B-A4B-it-UD-IQ4_XS`** | **`draft-mtp` (`mtp-gemma4`, `441 MB`)** | **`11.80`** | **`16.05`** | **`67.7%` (`3.68`)** | `4.58` / `0.00%` |
+| Host A | `Gemma-4-26B-A4B-it-UD-IQ4_XS` | `kettle-sam` (`n_max=8`) | `10.12` | `10.33` | `33.3%` (`2.00`) | `6.15` / `0.00%` |
+| **Host A** | **`Cascade-3 M1.2_q50`** | **`kettle-sam` (`n_max=8`)** | **`15.46`** | **`16.30`** | `38.7%` (`2.16`) | `3.07` / `0.00%` |
+| Host A | `GLM-4.7-Flash-UD-Q3_K_XL` | `kettle-sam` (`n_max=8`) | `12.72` | `13.29` | `0.0%` (`1.00`) | `3.88` / `15.68%` |
+| **Host B** | **`Cyber-Tiel-Coder-35B-KQ3S64`** | **`kettle-sam` (`n_max=8`)** | **`14.36`** | **`17.13`** | **`57.4%` (`2.76`)** | `8.92` / `0.00%` |
+
+*(Key lesson: dense `0.8B` draft models steal the exact same DDR4 bandwidth as the target model, cutting `KAT-Coder` from **`18.20 → 10.95 c/s`**; zero-DRAM-overhead `kettle-sam` and native `draft-mtp` win decisively on DDR4.)*
+
+### 11.2 Host A (`i9-13900KF` + RTX 3090 Ti) — Top-5 OpenCode `xhigh` Concurrent Matrix
+
+| Rank | Model (Spec Mode) | OpenCode `xhigh` | Tasks (`A` / `B` / `C`) | CPU `c/s` (TTFT) | GPU `Δ%` vs Solo | Head (`fb%` / `ms`) |
+|---:|---|---:|---|---:|---:|---|
+| **#1** | **`KAT-Coder-V2.5-Dev-Q3_K_M`** (`kettle-sam`) | **`3/3 PASS`** | **`188.3s / 190.8s / 123.7s`** | **`15.24`** (`798 ms`) | **`-0.11%`** (`95.59` vs `95.70`) | **`0.00%` / `4.329 ms`** |
+| #2 | `Qwen4-35B-A3B-UD-IQ3_XXS` (`kettle-sam`, lazy mmap) | `1/3` *(TO)* | `TO / TO / PASS@TO` | `9.83` (`869 ms`) | `+0.61%` | `0.00%` / `4.293 ms` |
+| #3 | `Cascade-3 M1.2_q50` (`kettle-sam`) | `0/3` *(TO)* | `TO / TO / TO` | `15.02` (`702 ms`) | `-0.38%` | — |
+| #4 | `GLM-4.7-Flash-UD-Q3_K_XL` (`kettle-sam`) | `0/3` *(TO)* | `TO / TO / TO` | `14.15` (`394 ms`) | `+2.66%` | `23.36%` / `4.607 ms` |
+| #5 | `Gemma-4-26B-A4B-it-UD-IQ4_XS` (`draft-mtp`) | `0/3` *(TO)* | `TO / TO / TO` | `11.20` (`1144 ms`) | `-0.32%` | `0.02%` / `4.530 ms` |
+
+### 11.3 Host B (`i9-10900` Pure AVX2 + RTX 3090) — Top-5 OpenCode `xhigh` Concurrent Matrix
+
+| Rank | Model (Spec Mode) | OpenCode `xhigh` | Tasks (`A` / `B` / `C`) | CPU Prose / Code (`c/s`) | GPU `Δ%` vs Solo | `kettle-sam` / `mtp` Accept |
+|---:|---|---:|---|---:|---:|---|
+| **#1** | **`KAT-Coder-V2.5-Dev-Q3_K_M`** (`kettle-sam`) | **`3/3 PASS`** | **`233.9s / 300.1s(P) / 208.0s`** | **`13.75 / 12.28`** (`624 ms`) | **`-1.62%`** (`44.21` vs `44.94`) | **`85.7%` (`3.57`)** |
+| #2 | `Cyber-Tiel-Coder-35B-KQ3S64` (`kettle-sam`) | `1/3` *(TO)* | `PASS@TO / TO / TO` | `12.40 / 13.00` (`2385 ms`) | **`+0.25%`** | `72.7–75.0%` (`3.18–3.25`) |
+| #3 | `Cascade-3 M1.2_q50` (`kettle-sam`) | `0/3` *(TO)* | `TO / TO / TO` | `12.30 / 11.45` (`1206 ms`) | `-1.78%` | `59.6–71.7%` (`2.86–3.69`) |
+| #4 | `GLM-4.7-Flash-UD-Q3_K_XL` (`kettle-sam`) | `0/3` *(TO)* | `TO / TO / TO` | `12.21 / 9.55` (`590 ms`) | `-0.58%` | `0.0–33.3%` (`1.0–2.0`) |
+| #5 | `Gemma-4-26B-A4B-it-UD-IQ4_XS` (`draft-mtp`) | `0/3` *(TO)* | `TO / TO / TO` | `6.58 / 6.83` (`1571 ms`) | `-1.66%` | `55.8–62.6%` (`3.23–3.51`) |
+
+### 11.4 Perplexity Dossier Implementation & Honest Falsifications (`patches/usualkettle-dossier-improvements.patch`)
+
+1. **Accepted — Hoisted AVX2 `vpmaddwd` (`kettle-repack.cpp`):** Removing 7 of 8 `vpmaddwd` uops per 32w from `gemv/gemm_kq3s_64_r4k4_avx2` (`8 × 14,224 < 32,767` signed `int16` safe) verified bit-exact on Comet Lake (`kq3s_64 run=1170 fail=0 worst_nmse=0.00e+00 batch-size-dependent=0`).
+2. **Accepted — `tools/kettle_cli.py` Doctor Check #10:** Warns when live `:18081` `llama-server` lacks `--backend-sampling` (`selftest`: `6/6` OK).
+3. **Falsified — Unweighted `KQ3S_64` MSE Shrink Search (`ggml-quants.c`):** On `Cascade-3 M1.2_q50` (`8×512`), unweighted shrink `alpha ∈ [0.60, 1.02]` clipped heavy-tailed MoE `ffn_down_exps` outliers (`10.9460 → 13.7447` `f16` KV; `12.1075 → 16.0780` `q4_0` KV). **Fix:** Strictly gated MSE+ALS shrink on `quant_weights != NULL` (imatrix only), preserving `amax / 3.5f` otherwise.
+4. **Falsified — Unrotated `KQ3S_64` Stage-1 Output Head (`kettle-twostage-head.cpp`):** On Comet Lake `Qwen2.5-7B`, unrotated `KQ3S_64` Stage-1 triggered `63.27%` fallbacks (`16.281 ms`, `7.09 t/s`) vs WHT-64 `e8` (`0.00%` fallbacks, `10.173 ms`, `7.39 t/s`). **Fix:** Retained WHT-64 `e8` default for `K % 128 == 0`, while keeping `K % 64 == 0` relaxation for non-128 heads.

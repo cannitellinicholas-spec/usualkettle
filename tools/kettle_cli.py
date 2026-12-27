@@ -1462,6 +1462,39 @@ def evaluate_doctor_checks(prof: SystemProfile, thermal_limit_c: float = 78.0) -
             "STOP workloads and inspect CPU cooler / AIO pump immediately.",
         ))
 
+    # 10. GPU :18081 Backend Sampling (Dossier P0 coexistence check)
+    if prof.os_name == "linux" and prof.gpu_server_detected:
+        bs_found = False
+        server_found = False
+        try:
+            for ent in os.listdir("/proc"):
+                if not ent.isdigit():
+                    continue
+                try:
+                    raw = open(f"/proc/{ent}/cmdline", "rb").read()
+                except OSError:
+                    continue
+                if b"llama-server" in raw and b"18081" in raw:
+                    server_found = True
+                    args_toks = [t.decode("utf-8", "ignore") for t in raw.split(b"\0")]
+                    if "--backend-sampling" in args_toks or "-bs" in args_toks:
+                        bs_found = True
+                        break
+        except OSError:
+            pass
+        if server_found:
+            if bs_found:
+                checks.append(DoctorCheck(
+                    "GPU Backend Sampling", "PASS",
+                    ":18081 llama-server has --backend-sampling enabled (avoids PCIe logit pull)",
+                ))
+            else:
+                checks.append(DoctorCheck(
+                    "GPU Backend Sampling", "WARN",
+                    ":18081 llama-server lacks --backend-sampling (CPU pulls FP32 logits across PCIe/DRAM)",
+                    "Add --backend-sampling to :18081 llama-server (if compatible with active spec drafter).",
+                ))
+
     return checks
 
 
