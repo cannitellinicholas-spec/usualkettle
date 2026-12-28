@@ -285,6 +285,13 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
 endif()
 add_test(NAME test_kettle_twostage_head COMMAND test_kettle_twostage_head)
 
+add_executable(test_kettle_streaming_guard tests/test_kettle_streaming_guard.cpp)
+target_include_directories(test_kettle_streaming_guard PRIVATE include)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+    target_compile_options(test_kettle_streaming_guard PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME test_kettle_streaming_guard COMMAND test_kettle_streaming_guard)
+
 if(UNIX AND NOT APPLE)
     add_library(kettle_cuda_gate SHARED tools/kettle_cuda_gate_preload.cpp)
     target_include_directories(kettle_cuda_gate PRIVATE include)

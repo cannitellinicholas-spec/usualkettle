@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodically verify resident inference memory budgets
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

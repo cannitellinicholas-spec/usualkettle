@@ -1221,13 +1221,26 @@ bool SyntaxVerifier::step_json_obj_byte(SyntaxVerifierState& st, uint8_t ch) con
             return true;
         }
         if (ch == '.' || ch == 'e' || ch == 'E' || ch == '+' || ch == '-') {
+            if (ch == '.' && (st.lex_flags & (kLexFlagAfterColon | kLexFlagNumHasDot)) != 0u) {
+                st.reject_code = VerifierReject::JsonSyntax;
+                return false;
+            }
+            if (ch == '-' && (st.lex_flags & kLexFlagAfterColon) != 0u) {
+                st.reject_code = VerifierReject::JsonSyntax;
+                return false;
+            }
             const CompiledProp& prop = schemas_[oid].props[pid];
             const JsonValueType want = (phase == kJPhaseInArrNum) ? prop.elem_type : prop.val_type;
             if (want == JsonValueType::Integer) {
                 st.reject_code = VerifierReject::SchemaType;
                 return false;
             }
-            st.lex_flags |= kLexFlagNumHasDot;
+            if (ch == '.') {
+                st.lex_flags |= kLexFlagNumHasDot;
+                st.lex_flags |= kLexFlagAfterColon;
+            } else if (ch == '-') {
+                st.lex_flags |= kLexFlagAfterColon;
+            }
             return true;
         }
         if (!finish_json_number(st)) return false;
@@ -1509,6 +1522,13 @@ bool SyntaxVerifier::step_json_token(
             case kClsIntLit: {
                 const uint8_t ph = unpack_phase(st.schema_dfa_state);
                 if (ph == kJPhaseInValNum || ph == kJPhaseInArrNum) {
+                    const std::string_view sv = token_text(tok);
+                    size_t lead = 0;
+                    while (lead < sv.size() && (sv[lead] == ' ' || sv[lead] == '\t')) ++lead;
+                    if (lead < sv.size() && sv[lead] == '-') {
+                        st.reject_code = VerifierReject::JsonSyntax;
+                        return false;
+                    }
                     st.lex_flags &= static_cast<uint8_t>(~kLexFlagAfterColon);
                     return true;
                 }
@@ -1534,6 +1554,10 @@ bool SyntaxVerifier::step_json_token(
                 const uint8_t oid = unpack_obj_id(st.schema_dfa_state);
                 const uint8_t pid = unpack_prop_idx(st.schema_dfa_state);
                 const bool in_arr = (ph == kJPhaseExpectArrElemOrEnd || ph == kJPhaseExpectArrElemAfterComma || ph == kJPhaseInArrNum);
+                if (ph != kJPhaseExpectValue && ph != kJPhaseInValNum && !in_arr) {
+                    st.reject_code = VerifierReject::JsonSyntax;
+                    return false;
+                }
                 const CompiledProp& prop = schemas_[oid].props[pid];
                 const JsonValueType want = in_arr ? prop.elem_type : prop.val_type;
                 if (want != JsonValueType::Number) {
@@ -2271,13 +2295,11 @@ uint64_t SyntaxVerifier::allowed_classes_for(const SyntaxVerifierState& st) cons
 
     if (st.lex_mode == kLexModeJsonStr) {
         if ((st.lex_flags & kLexFlagEscapePend) != 0u) {
-            return cls_bit(kClsStrEscChar) | cls_bit(kClsDQuote) | cls_bit(kClsBackslash) |
-                   cls_bit(kClsOpSlash) | cls_bit(kClsCompoundJson);
+            return cls_bit(kClsStrEscChar) | cls_bit(kClsIdentStart) | cls_bit(kClsDQuote) |
+                   cls_bit(kClsBackslash) | cls_bit(kClsOpSlash) | cls_bit(kClsCompoundJson);
         }
-        return cls_bit(kClsStrSafeText) | cls_bit(kClsIdentStart) | cls_bit(kClsIdentCont) |
-               cls_bit(kClsStrEscChar) | cls_bit(kClsIntLit) | cls_bit(kClsFloatLit) |
-               cls_bit(kClsDQuote) | cls_bit(kClsBackslash) | cls_bit(kClsStrClosePunct) |
-               cls_bit(kClsCompoundJson) | cls_bit(kClsSpace);
+        return (~0ULL) & ~(cls_bit(kClsStrCtrlChar) | cls_bit(kClsNewline) | cls_bit(kClsIndent) |
+                           cls_bit(kClsEos) | cls_bit(kClsToolCallOpen) | cls_bit(kClsToolCallClose));
     }
 
     if (st.lex_mode == kLexModeJsonObj) {
@@ -2435,30 +2457,69 @@ void SyntaxVerifier::synthesize_vocab_mask(
     const uint32_t* patch_toks,
     uint8_t n_patch,
     bool patch_is_allowlist) const noexcept {
-#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
-    if (has_avx2_) [[likely]] {
-        const uint64_t* ptrs[kNumLexClasses];
-        size_t cnt = 0;
-        uint64_t rem = allowed_classes;
-        while (rem != 0ULL) {
-            const unsigned cls = static_cast<unsigned>(std::countr_zero(rem));
-            ptrs[cnt++] = class_bitsets_ + static_cast<size_t>(cls) * kVocabMaskStrideWords64;
-            rem &= (rem - 1ULL);
-        }
-        if (cnt == 0u) {
-            std::memset(out_mask, 0, kVocabMaskBytes);
-        } else if (cnt == 1u) {
-            std::memcpy(out_mask, ptrs[0], kVocabMaskWords64 * sizeof(uint64_t));
-            for (size_t q = kVocabMaskWords64; q < kVocabMaskStrideWords64; ++q) out_mask[q] = 0ULL;
-        } else {
-            const size_t active_words = std::min(kVocabMaskWords64, (kVocabSize + 63u) / 64u);
-            synthesize_vocab_mask_avx2_impl(ptrs, cnt, out_mask, active_words);
-        }
-        apply_vocab_patch(out_mask, patch_toks, n_patch, patch_is_allowlist);
-        return;
+    // Disjoint 64-class vocab partition identity: when popcount(allowed) > 32,
+    // union <= 31 banned classes and invert (caps reads at <= 31 classes; ~0ULL -> 0 reads).
+    const bool use_complement = (std::popcount(allowed_classes) > 32);
+    const uint64_t target_mask = use_complement ? (~allowed_classes) : allowed_classes;
+    const size_t active_words = std::min(kVocabMaskWords64, (kVocabSize + 63u) / 64u);
+
+    const uint64_t* ptrs[kNumLexClasses];
+    size_t cnt = 0;
+    uint64_t rem = target_mask;
+    while (rem != 0ULL) {
+        const unsigned cls = static_cast<unsigned>(std::countr_zero(rem));
+        ptrs[cnt++] = class_bitsets_ + static_cast<size_t>(cls) * kVocabMaskStrideWords64;
+        rem &= (rem - 1ULL);
     }
+
+    if (cnt == 0u) {
+        if (use_complement) {
+            std::memset(out_mask, 0xFF, active_words * sizeof(uint64_t));
+            for (size_t q = active_words; q < kVocabMaskStrideWords64; ++q) out_mask[q] = 0ULL;
+        } else {
+            std::memset(out_mask, 0, kVocabMaskBytes);
+        }
+    } else if (cnt == 1u) {
+        if (use_complement) {
+            for (size_t q = 0; q < active_words; ++q) out_mask[q] = ~ptrs[0][q];
+            for (size_t q = active_words; q < kVocabMaskStrideWords64; ++q) out_mask[q] = 0ULL;
+        } else {
+            std::memcpy(out_mask, ptrs[0], active_words * sizeof(uint64_t));
+            for (size_t q = active_words; q < kVocabMaskStrideWords64; ++q) out_mask[q] = 0ULL;
+        }
+    } else {
+#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+        if (has_avx2_) [[likely]] {
+            synthesize_vocab_mask_avx2_impl(ptrs, cnt, out_mask, active_words);
+        } else
 #endif
-    synthesize_vocab_mask_scalar(allowed_classes, out_mask, patch_toks, n_patch, patch_is_allowlist);
+        {
+            const size_t vec_end = active_words & ~size_t(3u);
+            for (size_t q = 0; q < vec_end; q += 4u) {
+                uint64_t a0 = ptrs[0][q + 0u], a1 = ptrs[0][q + 1u], a2 = ptrs[0][q + 2u], a3 = ptrs[0][q + 3u];
+                for (size_t c = 1; c < cnt; ++c) {
+                    a0 |= ptrs[c][q + 0u]; a1 |= ptrs[c][q + 1u]; a2 |= ptrs[c][q + 2u]; a3 |= ptrs[c][q + 3u];
+                }
+                out_mask[q + 0u] = a0; out_mask[q + 1u] = a1; out_mask[q + 2u] = a2; out_mask[q + 3u] = a3;
+            }
+            for (size_t q = vec_end; q < active_words; ++q) {
+                uint64_t a = ptrs[0][q];
+                for (size_t c = 1; c < cnt; ++c) a |= ptrs[c][q];
+                out_mask[q] = a;
+            }
+            for (size_t q = active_words; q < kVocabMaskStrideWords64; ++q) out_mask[q] = 0ULL;
+        }
+        if (use_complement) {
+            for (size_t q = 0; q < active_words; ++q) out_mask[q] = ~out_mask[q];
+        }
+    }
+
+    if constexpr ((kVocabSize & 63u) != 0u) {
+        if (use_complement && active_words > 0u) {
+            out_mask[active_words - 1u] &= ((1ULL << (kVocabSize & 63u)) - 1ULL);
+        }
+    }
+    apply_vocab_patch(out_mask, patch_toks, n_patch, patch_is_allowlist);
 }
 
 } // namespace kettle::coop

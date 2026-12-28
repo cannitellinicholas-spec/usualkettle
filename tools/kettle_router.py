@@ -27,9 +27,11 @@ import hashlib
 import http.client
 import http.server
 import json
+import math
 import mmap
 import os
 import platform
+from pathlib import Path
 import re
 import socket
 import struct
@@ -309,6 +311,7 @@ class HardwareSensors:
     def __init__(self) -> None:
         self._os = platform.system().lower()
         self._temp_path: Optional[str] = self._discover_linux_temp_path()
+        self._cpu_inputs = self._linux_cpu_inputs() if self._os == "linux" else []
         self._nvml: Any = None
         self._nvml_handle: Any = None
         self._init_nvml()
@@ -333,6 +336,22 @@ class HardwareSensors:
         self._last_shm_epochs: int = 0
         self._init_kettle_shm()
         _, self.startup_swap_mib = self.read_mem_and_swap()
+
+    @staticmethod
+    def _linux_cpu_inputs(root: Path = Path("/sys/class/hwmon")) -> List[Path]:
+        # Package and firmware CPU sensors can disagree substantially with ACPI zones.
+        result = []
+        for path in root.glob("hwmon*/temp*_label"):
+            try:
+                driver = (path.parent / "name").read_text().strip()
+                label = path.read_text().strip()
+                if ((driver == "coretemp" and label.startswith("Package id ")) or
+                        (driver == "dell_smm" and label == "CPU") or
+                        (driver in ("k10temp", "zenpower") and label in ("Tctl", "Tdie"))):
+                    result.append(path.with_name(path.name.replace("_label", "_input")))
+            except OSError:
+                continue
+        return result
 
     def _discover_linux_temp_path(self) -> Optional[str]:
         if self._os != "linux":
@@ -434,6 +453,12 @@ class HardwareSensors:
             t = self._smc.read("TCXc")
             if 10.0 < t < 130.0:
                 return t
+        if self._cpu_inputs:
+            try:
+                temps = [int(path.read_text()) / 1000.0 for path in self._cpu_inputs]
+                return max(temps) if all(10.0 <= t <= 130.0 for t in temps) else -1.0
+            except (OSError, ValueError, OverflowError):
+                return -1.0
         if self._temp_path:
             try:
                 with open(self._temp_path, "r") as f:
@@ -452,11 +477,14 @@ class HardwareSensors:
                         parts = line.split()
                         if len(parts) >= 2:
                             vals[parts[0].rstrip(":")] = int(parts[1])
+                if not {"MemAvailable", "SwapTotal", "SwapFree"} <= vals.keys() or not (
+                        0 <= vals["SwapFree"] <= vals["SwapTotal"]):
+                    return -1.0, -1.0
                 avail_gib = vals.get("MemAvailable", 0) / (1024.0 * 1024.0)
                 swap_mib = max(0.0, (vals.get("SwapTotal", 0) - vals.get("SwapFree", 0)) / 1024.0)
                 return avail_gib, swap_mib
-            except OSError:
-                return -1.0, 0.0
+            except (OSError, ValueError, OverflowError):
+                return -1.0, -1.0
         if self._os == "darwin" and self._libc is not None:
             avail_gib = -1.0
             swap_mib = 0.0
@@ -785,6 +813,186 @@ class GovernorConfig:
     reprobe_interval_s: float = 60.0
     sidecar_prompt_cap_full: int = 1200
     sidecar_prompt_cap_throttled: int = 512
+    # Permit stricter admission and response checks independently of legacy behavior.
+    strict_coexistence: bool = False
+    host_thermal_limit_c: float = 0.0
+    thermal_lockout_file: str = ""
+    enable_sidecar_output_guard: bool = False
+    telemetry_max_age_s: float = 2.0
+    recovery_clean_samples: int = 3
+    enforce_observed_linux_slots: bool = True
+    check_slot_occupancy: bool = True
+
+
+def _max_non_fmt_char_run(text: str) -> Tuple[int, str]:
+    """Returns (max_consecutive_run, char) for non-formatting codepoints (avoids Italian FP)."""
+    fmt_chars = frozenset(" \t\r\n-=_*#.|0123456789")
+    best_run = 0
+    best_ch = ""
+    cur_run = 0
+    prev = ""
+    for ch in text:
+        if ch in fmt_chars:
+            cur_run = 0
+            prev = ""
+            continue
+        if ch == prev:
+            cur_run += 1
+        else:
+            prev = ch
+            cur_run = 1
+        if cur_run > best_run:
+            best_run = cur_run
+            best_ch = ch
+    return best_run, best_ch
+
+
+# Guarded CPU responses are held until complete. This has a deliberate latency
+# cost but means a truncated tool call cannot reach a client as a success.
+MAX_GUARDED_BYTES = 4 * 1024 * 1024
+
+
+def _strict_json(text: str) -> Any:
+    def no_constant(_: str) -> None:
+        raise ValueError("nonfinite")
+
+    def unique(pairs: list) -> dict:
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate")
+            result[key] = value
+        return result
+
+    obj = json.loads(text, parse_constant=no_constant, object_pairs_hook=unique)
+    # Also catch unpaired escaped surrogates and overflowing float exponents.
+    json.dumps(obj, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    return obj
+
+
+def _check_sidecar_output_guard(content_txt: str, expects_json: bool) -> str:
+    run, char = _max_non_fmt_char_run(content_txt)
+    if run >= 32:
+        return f"corrupt_char_run_U+{ord(char):04X}_x{run}"
+    if expects_json:
+        try:
+            _strict_json(content_txt)
+        except (ValueError, RecursionError):
+            return "malformed_json_output"
+    return ""
+
+
+def _validate_sidecar(raw: bytes, body: dict, stream: bool) -> str:
+    """Validate OpenAI chat envelopes and tool arguments, never their truth."""
+    if len(raw) > MAX_GUARDED_BYTES:
+        return "sidecar_response_too_large"
+    fmt = body.get("response_format") or {}
+    mode = fmt.get("type") if isinstance(fmt, dict) else None
+    # Keep each choice and each tool call separate, including interleaved SSE.
+    choices: Dict[int, dict] = {}
+    done = False
+    try:
+        text = raw.decode("utf-8")
+        if stream:
+            if not text.endswith(("\n\n", "\r\n\r\n", "\r\r")):
+                return "truncated_sse"
+            parts = []
+            events = []
+            for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+                if line.startswith(":"):
+                    continue
+                if not line:
+                    if parts:
+                        events.append("\n".join(parts))
+                        parts.clear()
+                elif line.startswith("data:"):
+                    parts.append(line[5:].lstrip(" "))
+                else:
+                    return "unsupported_sse_field"
+            if parts:
+                return "truncated_sse"
+        else:
+            events = [text]
+        for payload in events:
+            if done:
+                return "data_after_done"
+            if stream and payload.strip() == "[DONE]":
+                done = True
+                continue
+            event = _strict_json(payload)
+            if not isinstance(event, dict) or "error" in event or not isinstance(event.get("choices"), list):
+                return "invalid_envelope"
+            if not event["choices"] and not (stream and isinstance(event.get("usage"), dict)):
+                return "empty_choices"
+            for item in event["choices"]:
+                idx = item.get("index", 0)
+                if not stream and idx in choices:
+                    return "duplicate_choice"
+                if type(idx) is not int or idx < 0:
+                    return "invalid_choice"
+                state = choices.setdefault(idx, dict(content=[], tools={}, finished=False))
+                if state["finished"]:
+                    return "data_after_finish"
+                msg = item["delta" if stream else "message"]
+                if not isinstance(msg, dict) or "function_call" in msg:
+                    return "unsupported_message"
+                value = msg.get("content")
+                if value is not None:
+                    if not isinstance(value, str):
+                        return "invalid_content"
+                    state["content"].append(value)
+                calls = msg.get("tool_calls")
+                if calls is None:
+                    calls = []
+                if not isinstance(calls, list):
+                    return "invalid_tool_calls"
+                for pos, call in enumerate(calls):
+                    tool_id = call["index"] if stream else pos
+                    if type(tool_id) is not int or tool_id < 0 or call.get("type", "function") != "function":
+                        return "invalid_tool_index"
+                    fn = call["function"]
+                    tool = state["tools"].setdefault(tool_id, dict(name=[], arguments=[]))
+                    for key in ("name", "arguments"):
+                        val = fn.get(key, "")
+                        if not isinstance(val, str):
+                            return "invalid_tool_part"
+                        tool[key].append(val)
+                reason = item.get("finish_reason")
+                if reason is not None:
+                    expected = "tool_calls" if state["tools"] else "stop"
+                    if reason != expected:
+                        return "incomplete_choice"
+                    state["finished"] = True
+        if stream and not done:
+            return "missing_done"
+        if not choices or sorted(choices) != list(range(len(choices))) or len(choices) != body.get("n", 1):
+            return "missing_choices"
+        for state in choices.values():
+            if not state["finished"]:
+                return "missing_finish"
+            content = "".join(state["content"])
+            tools = state["tools"]
+            if not tools and not content.strip():
+                return "empty_output"
+            reason = _check_sidecar_output_guard(content, not tools and mode in ("json_schema", "json_object"))
+            if reason:
+                return reason
+            if not tools and mode == "json_object" and not isinstance(_strict_json(content), dict):
+                return "expected_json_object"
+            if sorted(tools) != list(range(len(tools))):
+                return "missing_tool"
+            for tool in tools.values():
+                if not "".join(tool["name"]).strip():
+                    return "missing_tool_name"
+                args = "".join(tool["arguments"])
+                if not isinstance(_strict_json(args), dict):
+                    return "invalid_tool_arguments"
+                reason = _check_sidecar_output_guard(args, False)
+                if reason:
+                    return reason
+    except (ValueError, RecursionError, AttributeError, TypeError, KeyError):
+        return "malformed_sidecar_envelope"
+    return ""
 
 
 class KettleRouterCore:
@@ -799,11 +1007,44 @@ class KettleRouterCore:
         self.enable_mesh = enable_mesh
         self.sensors = HardwareSensors()
 
+        if gov_cfg.strict_coexistence:
+            if not all(math.isfinite(v) and v >= 0 for v in (
+                self.cfg.max_gpu_slowdown_pct, self.cfg.host_thermal_limit_c,
+                self.cfg.thermal_shed_c, self.cfg.min_mem_avail_gib,
+            )):
+                raise ValueError("Invalid coexistence thresholds")
+            self.cfg.enable_sidecar_output_guard = True
+            self.cfg.min_mem_avail_gib = max(self.cfg.min_mem_avail_gib, 2.0)
+            if self.cfg.host_thermal_limit_c == 0:
+                self.cfg.host_thermal_limit_c = 80.0
+            if self.cfg.max_gpu_slowdown_pct > 1.7:
+                self.cfg.max_gpu_slowdown_pct = 1.7
+            if self.cfg.enforce_observed_linux_slots:
+                if "gpu-local" in self.slots:
+                    self.slots["gpu-local"].max_conc = min(self.slots["gpu-local"].max_conc, 2)
+                if "cpu-local" in self.slots:
+                    self.slots["cpu-local"].max_conc = min(self.slots["cpu-local"].max_conc, 1)
+
+        self._eval_lock = threading.Lock()
         self._lock = threading.Lock()
-        self.state: GovernorState = GovernorState.COEXIST_FULL
-        self.state_reason: str = "init_healthy"
+        if gov_cfg.strict_coexistence:
+            # Startup requires a clean telemetry evaluation.
+            self.state: GovernorState = GovernorState.SHED_TO_GPU
+            self.state_reason: str = "init_unverified_telemetry_fail_closed"
+            self.thermal_lockout_active: bool = True
+            self.host_hard_lockout: bool = bool(gov_cfg.host_thermal_limit_c > 0.0)
+        else:
+            self.state = GovernorState.COEXIST_FULL
+            self.state_reason = "init_healthy"
+            self.thermal_lockout_active = False
+            self.host_hard_lockout = False
         self._last_breach_ts: float = 0.0
-        self._last_reprobe_ts: float = 0.0
+        self._ever_breached: bool = False
+        self._last_eval_ts: float = -1e9
+        self._last_clean_sample_ts: float = -1e9
+        self._state_epoch: int = 0
+        self._clean_recovery_streak: int = 0
+        self._last_reprobe_ts: float = time.monotonic() if gov_cfg.strict_coexistence else 0.0
 
         # Live hardware snapshot
         self.cpu_temp_c: float = -1.0
@@ -849,7 +1090,13 @@ class KettleRouterCore:
             return False
         for sid in ("cometlake-ddr4-cpu", "imac-cpu"):
             sl = self.slots.get(sid)
-            if sl and sl.is_available():
+            if not sl:
+                continue
+            if self.cfg.strict_coexistence:
+                with sl.lock:
+                    if sl.circuit_state == CircuitState.CLOSED:
+                        return True
+            elif sl.is_available():
                 return True
         return False
 
@@ -876,6 +1123,13 @@ class KettleRouterCore:
         return g_net, slowdown_pct, itl_p95
 
     def _evaluate_governor_step(self) -> None:
+        if self.cfg.strict_coexistence:
+            with self._eval_lock:
+                self._evaluate_governor_step_locked()
+        else:
+            self._evaluate_governor_step_locked()
+
+    def _evaluate_governor_step_locked(self) -> None:
         smc = self.sensors.read_smc_snapshot()
         temp_c = smc.get("TCXc", -1.0) if smc else self.sensors.read_cpu_temp_c()
         if temp_c < 10.0 or temp_c > 130.0:
@@ -900,12 +1154,46 @@ class KettleRouterCore:
 
         # Determine target state from physical invariants (4-band shared-radiator hysteresis)
         hard_reasons: List[str] = []
-        if temp_c > self.cfg.thermal_shed_c or temp_c >= 92.0:
-            hard_reasons.append(f"thermal_{temp_c:.1f}C>{self.cfg.thermal_shed_c:.1f}C")
-        if gpu_edge_c >= 95.0:
-            hard_reasons.append(f"gpu_edge_TG0D_{gpu_edge_c:.1f}C>=95.0C")
+        thermal_breach = False
+        hard_host_lockout = False
+        eff_thermal_shed_c = self.cfg.thermal_shed_c
+        if self.cfg.strict_coexistence and self.cfg.host_thermal_limit_c > 0.0:
+            eff_thermal_shed_c = min(eff_thermal_shed_c, self.cfg.host_thermal_limit_c)
+
+        if self.cfg.strict_coexistence:
+            if (getattr(self.sensors, "_os", "") == "linux"
+                    and not getattr(self.sensors, "_cpu_inputs", [])):
+                hard_reasons.append("missing_linux_cpu_sensor")
+                thermal_breach = hard_host_lockout = True
+            if self.cfg.thermal_lockout_file and os.path.exists(self.cfg.thermal_lockout_file):
+                hard_reasons.append("thermal_lockout_file")
+                thermal_breach = True
+                hard_host_lockout = True
+            if not 10.0 <= temp_c <= 130.0:
+                hard_reasons.append(f"unknown_or_invalid_cpu_temp_{temp_c:.1f}C")
+                thermal_breach = True
+                if self.cfg.host_thermal_limit_c > 0.0:
+                    hard_host_lockout = True
+            elif temp_c >= eff_thermal_shed_c or temp_c >= 92.0:
+                hard_reasons.append(f"thermal_{temp_c:.1f}C>={eff_thermal_shed_c:.1f}C")
+                thermal_breach = True
+                if self.cfg.host_thermal_limit_c > 0.0 and temp_c >= self.cfg.host_thermal_limit_c:
+                    hard_host_lockout = True
+            if not math.isfinite(swap_mib) or swap_mib != 0:
+                hard_reasons.append("swap_active_or_unknown")
+            if not math.isfinite(mem_gib) or mem_gib <= 0.0:
+                hard_reasons.append(f"unknown_mem_avail_{mem_gib:.2f}GiB")
+        else:
+            if temp_c > self.cfg.thermal_shed_c or temp_c >= 92.0:
+                hard_reasons.append(f"thermal_{temp_c:.1f}C>{self.cfg.thermal_shed_c:.1f}C")
+                thermal_breach = True
+
+        if gpu_edge_c >= (94.0 if self.cfg.strict_coexistence else 95.0):
+            hard_reasons.append(f"gpu_edge_TG0D_{gpu_edge_c:.1f}C")
+            thermal_breach = True
         if gpu_junc_c >= 107.0:
             hard_reasons.append(f"gpu_junc_TG1D_{gpu_junc_c:.1f}C>=107.0C")
+            thermal_breach = True
         if eff_swap > self.cfg.swap_shed_mib:
             hard_reasons.append(f"swap_{eff_swap:.1f}MiB>{self.cfg.swap_shed_mib:.1f}MiB")
         if 0.0 < mem_gib < self.cfg.min_mem_avail_gib:
@@ -915,6 +1203,8 @@ class KettleRouterCore:
         has_conc_evidence = bool(gpu_slot and gpu_slot.has_conc_sample)
 
         with self._lock:
+            prev_state = self.state
+            self._last_eval_ts = now
             self.cpu_temp_c = temp_c
             self.gpu_edge_c = gpu_edge_c
             self.gpu_junc_c = gpu_junc_c
@@ -933,10 +1223,16 @@ class KettleRouterCore:
 
             if hard_reasons:
                 self._last_breach_ts = now
+                self._ever_breached = True
+                self._clean_recovery_streak = 0
+                self.thermal_lockout_active = thermal_breach or (self.cfg.strict_coexistence and self.thermal_lockout_active)
+                self.host_hard_lockout = hard_host_lockout or (self.cfg.strict_coexistence and self.host_hard_lockout)
                 self.state = (
                     GovernorState.SHED_TO_MESH if self.has_healthy_mesh_cpu() else GovernorState.SHED_TO_GPU
                 )
                 self.state_reason = ",".join(hard_reasons)
+                if self.state != prev_state:
+                    self._state_epoch += 1
                 return
 
             idle_only_reasons: List[str] = []
@@ -946,21 +1242,44 @@ class KettleRouterCore:
                 idle_only_reasons.append(f"TG1D_{gpu_junc_c:.1f}C>=105.0C")
             if temp_c >= 89.0:
                 idle_only_reasons.append(f"TCXc_{temp_c:.1f}C>=89.0C")
+            slowdown_idle_limit = (
+                self.cfg.max_gpu_slowdown_pct
+                if self.cfg.strict_coexistence
+                else self.cfg.max_gpu_slowdown_pct + 1.0
+            )
+            itl_idle_limit = (
+                self.cfg.max_gpu_itl_p95_ms
+                if self.cfg.strict_coexistence
+                else self.cfg.max_gpu_itl_p95_ms + 1.0
+            )
             if has_conc_evidence and (
                 g_net <= 0.0
-                or slowdown_pct > self.cfg.max_gpu_slowdown_pct + 1.0
-                or (gpu_itl_p95 > self.cfg.max_gpu_itl_p95_ms + 1.0)
+                or slowdown_pct > (slowdown_idle_limit + (1e-9 if self.cfg.strict_coexistence else 0.0))
+                or (gpu_itl_p95 > itl_idle_limit)
             ):
                 idle_only_reasons.append(
-                    f"gnet_{g_net:+.2f}tps_slowdown_{slowdown_pct:.1f}%_itl95_{gpu_itl_p95:.1f}ms"
+                    f"gnet_{g_net:+.2f}tps_slowdown_{slowdown_pct:.2f}%_itl95_{gpu_itl_p95:.1f}ms"
                 )
+            # A lesser breach must never release a previous thermal lockout.
+            if self.cfg.strict_coexistence and self.thermal_lockout_active and idle_only_reasons:
+                self._last_breach_ts = now
+                self._clean_recovery_streak = 0
+                return
             if idle_only_reasons:
                 self._last_breach_ts = now
+                self._ever_breached = True
+                self._clean_recovery_streak = 0
+                if self.cfg.strict_coexistence and self.state != GovernorState.GPU_IDLE_ONLY:
+                    self._last_reprobe_ts = now
                 self.state = GovernorState.GPU_IDLE_ONLY
                 self.state_reason = ",".join(idle_only_reasons)
+                if self.state != prev_state:
+                    self._state_epoch += 1
                 return
 
             soft_reasons: List[str] = []
+            cpu_sl = self.slots.get("cpu-local")
+            single_slot_strict = bool(self.cfg.strict_coexistence and cpu_sl is not None and cpu_sl.max_conc <= 1)
             if temp_c > self.cfg.thermal_soft_c or temp_c > 85.0:
                 soft_reasons.append(f"soft_temp_{temp_c:.1f}C")
             if gpu_edge_c > 91.0:
@@ -971,32 +1290,60 @@ class KettleRouterCore:
                 soft_reasons.append(f"soft_PZ0G_{rad_pwr_w:.1f}W")
             if fan_rpm >= 2800.0 and gpu_edge_c >= 90.0:
                 soft_reasons.append(f"soft_fan_{fan_rpm:.0f}rpm_TG0D_{gpu_edge_c:.1f}C")
-            if has_conc_evidence and slowdown_pct > self.cfg.max_gpu_slowdown_pct * 0.75:
-                soft_reasons.append(f"soft_slowdown_{slowdown_pct:.1f}%")
-            if gpu_itl_p95 > self.cfg.max_gpu_itl_p95_ms:
+            if (not single_slot_strict) and has_conc_evidence and slowdown_pct > self.cfg.max_gpu_slowdown_pct * 0.75:
+                soft_reasons.append(f"soft_slowdown_{slowdown_pct:.2f}%")
+            if (not single_slot_strict) and gpu_itl_p95 > self.cfg.max_gpu_itl_p95_ms:
                 soft_reasons.append(f"soft_itl95_{gpu_itl_p95:.1f}ms")
             if gpu_pwr > self.cfg.gpu_prefill_power_w:
                 soft_reasons.append(f"gpu_power_burst_{gpu_pwr:.0f}W")
 
             if soft_reasons:
                 self._last_breach_ts = now
+                self._ever_breached = True
+                self._clean_recovery_streak = 0
                 if self.state not in (GovernorState.SHED_TO_MESH, GovernorState.SHED_TO_GPU):
-                    self.state = GovernorState.COEXIST_THROTTLED
+                    if single_slot_strict:
+                        if self.state != GovernorState.GPU_IDLE_ONLY:
+                            self._last_reprobe_ts = now
+                        self.state = GovernorState.GPU_IDLE_ONLY
+                    else:
+                        self.state = GovernorState.COEXIST_THROTTLED
                     self.state_reason = ",".join(soft_reasons)
+                    if self.state != prev_state:
+                        self._state_epoch += 1
                 return
 
             # Recovery hysteresis: require cooldown_s (20s from SHED, 15s otherwise) + clean margins
+            # Recovery also needs consecutive polls separated in time.
             in_shed = self.state in (GovernorState.SHED_TO_MESH, GovernorState.SHED_TO_GPU)
             hold_s = max(self.cfg.upshift_cooldown_s, 20.0 if in_shed else 15.0)
-            temp_ok = (temp_c < 0.0) or (temp_c <= min(self.cfg.thermal_recover_c, 80.0 if in_shed else 81.0))
+            if self.cfg.strict_coexistence:
+                temp_ok = (10.0 <= temp_c <= min(self.cfg.thermal_recover_c, 80.0 if in_shed else 81.0))
+                mem_ok = (mem_gib >= self.cfg.min_mem_avail_gib + 0.5)
+            else:
+                temp_ok = (temp_c < 0.0) or (temp_c <= min(self.cfg.thermal_recover_c, 80.0 if in_shed else 81.0))
+                mem_ok = (mem_gib < 0.0) or (mem_gib >= self.cfg.min_mem_avail_gib + 0.5)
             edge_ok = (gpu_edge_c < 0.0) or (gpu_edge_c <= (88.0 if in_shed else 88.5))
             junc_ok = (gpu_junc_c < 0.0) or (gpu_junc_c <= (99.0 if in_shed else 99.5))
             rad_ok = (rad_pwr_w < 0.0) or (rad_pwr_w <= 126.0)
             swap_ok = eff_swap <= self.cfg.swap_recover_mib
-            mem_ok = (mem_gib < 0.0) or (mem_gib >= self.cfg.min_mem_avail_gib + 0.5)
-            if (now - self._last_breach_ts) >= hold_s and temp_ok and edge_ok and junc_ok and rad_ok and swap_ok and mem_ok:
+            all_clean = temp_ok and edge_ok and junc_ok and rad_ok and swap_ok and mem_ok
+            if all_clean:
+                # Multiple queued admissions can trigger evaluations in one poll interval.
+                if now - self._last_clean_sample_ts >= self.cfg.poll_interval_s:
+                    self._clean_recovery_streak += 1
+                    self._last_clean_sample_ts = now
+            else:
+                self._clean_recovery_streak = 0
+
+            need_streak = self.cfg.recovery_clean_samples if (self.cfg.strict_coexistence and self._ever_breached) else 1
+            if all_clean and (now - self._last_breach_ts) >= hold_s and self._clean_recovery_streak >= need_streak:
+                self.thermal_lockout_active = False
+                self.host_hard_lockout = False
                 self.state = GovernorState.COEXIST_FULL
                 self.state_reason = f"healthy_gnet_{g_net:+.1f}tps"
+                if self.state != prev_state:
+                    self._state_epoch += 1
 
     def _governor_loop(self) -> None:
         while not self._stop_evt.wait(self.cfg.poll_interval_s):
@@ -1039,10 +1386,14 @@ class KettleRouterCore:
             elif not fetch_model and resp.status >= 500:
                 sl.record_failure()
         except Exception:
-            if not fetch_model:
-                # Keep passive circuit state accurate if daemon went down
+            if not fetch_model or self.cfg.strict_coexistence:
+                # Keep passive circuit state accurate if daemon went down (and fail-open prevention at startup)
                 with sl.lock:
-                    if sl.circuit_state == CircuitState.CLOSED and sl.consec_failures >= 1:
+                    if self.cfg.strict_coexistence and not sl.is_local:
+                        sl.circuit_state = CircuitState.OPEN
+                        sl.circuit_open_until = time.monotonic() + sl.open_cooldown_s
+                        sl.consec_failures += 1
+                    elif sl.circuit_state == CircuitState.CLOSED and sl.consec_failures >= 1:
                         sl.circuit_state = CircuitState.OPEN
                         sl.circuit_open_until = time.monotonic() + sl.open_cooldown_s
                     else:
@@ -1073,9 +1424,11 @@ class KettleRouterCore:
         seed = json.dumps(msgs[:2], sort_keys=True)[:512].encode("utf-8", errors="ignore")
         return hashlib.sha256(seed).hexdigest()[:16]
 
-    def local_cpu_allowed_concurrency(self) -> int:
+    def local_cpu_allowed_concurrency(self, *, consume_reprobe: bool = True) -> int:
         cpu_sl = self.slots.get("cpu-local")
         if not cpu_sl:
+            return 0
+        if self.cfg.strict_coexistence and (self.thermal_lockout_active or self.host_hard_lockout):
             return 0
         st = self.state
         if st in (GovernorState.SHED_TO_MESH, GovernorState.SHED_TO_GPU):
@@ -1086,12 +1439,92 @@ class KettleRouterCore:
             # Periodic single-stream re-probe every 60s to see if G_net recovered
             now = time.monotonic()
             if (now - self._last_reprobe_ts) >= self.cfg.reprobe_interval_s:
-                self._last_reprobe_ts = now
-                return 1
+                if consume_reprobe:
+                    self._last_reprobe_ts = now
+                return min(1, cpu_sl.max_conc)
             return 0
         if st == GovernorState.COEXIST_THROTTLED:
-            return 1
+            return min(1, cpu_sl.max_conc)
         return cpu_sl.max_conc
+
+    @staticmethod
+    def _available_slots(slot: BackendSlot) -> int:
+        """Bounded read of concurrent traffic outside this router. Never infer idle on error."""
+        conn = http.client.HTTPConnection(slot.host, slot.port, timeout=1.0)
+        try:
+            conn.request("GET", "/slots")
+            response = conn.getresponse()
+            if response.status != 200:
+                return 0
+            raw = response.read(1024 * 1024 + 1)
+            if len(raw) > 1024 * 1024:
+                return 0
+            rows = _strict_json(raw.decode("utf-8"))
+            if not isinstance(rows, list) or not rows:
+                return 0
+            seen = set()
+            busy = 0
+            for row in rows:
+                if not isinstance(row, dict) or type(row.get("is_processing")) is not bool:
+                    return 0
+                idx = row.get("id")
+                if type(idx) is not int or idx < 0 or idx in seen:
+                    return 0
+                seen.add(idx)
+                busy += int(row["is_processing"])
+            return max(0, min(slot.max_conc, len(rows)) - busy)
+        except (ValueError, OSError, http.client.HTTPException, RecursionError):
+            return 0
+        finally:
+            conn.close()
+
+    def try_acquire_slot(self, slot: BackendSlot, *, force_fresh_eval: bool = False,
+                         prompt_tokens: int = 0) -> bool:
+        """Atomically evaluate fresh telemetry + reserve one slot unit under strict_coexistence."""
+        if not self.cfg.strict_coexistence:
+            with slot.lock:
+                slot.active_requests += 1
+                return True
+        if self.slots.get(slot.slot_id) is not slot:
+            return False
+        if slot.is_local and slot.slot_id != f"{slot.bus}-local":
+            return False
+        with self._eval_lock:
+            # An observation cannot reserve other clients. Conservatively charge
+            # our own in-flight work too, including requests just being submitted.
+            capacity = self._available_slots(slot) if self.cfg.check_slot_occupancy else slot.max_conc
+            now = time.monotonic()
+            if force_fresh_eval or self._last_eval_ts < 0.0 or (now - self._last_eval_ts) > self.cfg.telemetry_max_age_s:
+                try:
+                    self._evaluate_governor_step_locked()
+                except (OSError, ValueError, TypeError, OverflowError, RuntimeError):
+                    self._last_eval_ts = -1e9
+                    self._clean_recovery_streak = 0
+                    self._ever_breached = True
+                    self._last_breach_ts = now
+                    self.host_hard_lockout = self.thermal_lockout_active = True
+                    self.state = GovernorState.SHED_TO_GPU
+                    self.state_reason = "sensor_read_failed"
+                    return False
+            with slot.lock:
+                if slot.active_requests >= capacity or slot.circuit_state != CircuitState.CLOSED:
+                    return False
+                if slot.slot_id == "gpu-local" and self.host_hard_lockout:
+                    return False
+                if slot.slot_id == "cpu-local":
+                    if self.thermal_lockout_active or self.host_hard_lockout:
+                        return False
+                    if not self._local_cpu_can_admit(prompt_tokens, consume_reprobe=False):
+                        return False
+                    cap = self.local_cpu_allowed_concurrency(consume_reprobe=False)
+                else:
+                    cap = slot.max_conc
+                if cap <= 0 or slot.active_requests >= cap:
+                    return False
+                if slot.slot_id == "cpu-local":
+                    self.local_cpu_allowed_concurrency(consume_reprobe=True)
+                slot.active_requests += 1
+                return True
 
     def build_candidate_chain(
         self,
@@ -1109,10 +1542,10 @@ class KettleRouterCore:
 
         # 1. Explicit virtual model or header target
         if hdr_target == "gpu" or req_model in ("kettle/fast-gpu", "kettle/dual-verify"):
-            order = gpus + ["cpu-local"] + mesh_cpus
+            order = gpus if self.cfg.strict_coexistence else (gpus + ["cpu-local"] + mesh_cpus)
             reason = f"explicit_gpu({cls_reason})"
         elif hdr_target == "imac" or req_model == "kettle/long-ctx":
-            order = mesh_long + gpus + ["cpu-local"]
+            order = mesh_long + gpus + ([] if self.cfg.strict_coexistence else ["cpu-local"])
             reason = f"explicit_long_ctx({cls_reason})"
         elif hdr_target == "mesh" or req_model == "kettle/mesh-cpu":
             order = mesh_cpus + ["cpu-local"] + gpus
@@ -1124,7 +1557,7 @@ class KettleRouterCore:
             order = self._sidecar_order(est_ptoks, mesh_cpus, mesh_long, gpus, task_cls)
             reason = f"auto_sidecar({task_cls.value}:{cls_reason},ptoks={est_ptoks},gov={self.state.name})"
         else:
-            order = gpus + mesh_cpus + ["cpu-local"]
+            order = gpus if self.cfg.strict_coexistence else (gpus + mesh_cpus + ["cpu-local"])
             reason = f"auto_gpu({task_cls.value}:{cls_reason},ptoks={est_ptoks})"
 
         # Sticky KV/SSM session affinity promotion (only if sticky slot is healthy & within cap)
@@ -1135,7 +1568,7 @@ class KettleRouterCore:
                 aff = self._affinity.get(skey)
                 if aff and aff[1] > now and aff[0] in order[:2]:
                     sticky_id = aff[0]
-                    if sticky_id != "cpu-local" or self._local_cpu_can_admit(est_ptoks):
+                    if sticky_id != "cpu-local" or self._local_cpu_can_admit(est_ptoks, consume_reprobe=False):
                         order = [sticky_id] + [x for x in order if x != sticky_id]
                         reason = f"kv_sticky:{sticky_id}+" + reason
 
@@ -1146,28 +1579,42 @@ class KettleRouterCore:
                 continue
             seen.add(sid)
             sl = self.slots[sid]
-            if not sl.is_available(now):
+            if self.cfg.strict_coexistence:
+                with sl.lock:
+                    if sl.circuit_state != CircuitState.CLOSED:
+                        continue
+            elif not sl.is_available(now):
                 continue
-            if sid == "cpu-local" and not self._local_cpu_can_admit(est_ptoks):
-                continue
+            if sid == "cpu-local":
+                if not self._local_cpu_can_admit(est_ptoks, consume_reprobe=not self.cfg.strict_coexistence):
+                    continue
+            elif self.cfg.strict_coexistence:
+                if sid == "gpu-local" and self.host_hard_lockout:
+                    continue
+                with sl.lock:
+                    if sl.active_requests >= sl.max_conc:
+                        continue
             chain.append(sl)
 
-        # Fail-safe: never drop a request even if every circuit is OPEN or throttled!
+        # Fail-safe: in legacy mode never drop; in strict_coexistence refuse instead of bypassing thermal/capacity gates!
         if not chain:
-            for sid in gpus + mesh_cpus + ["cpu-local"]:
-                if sid in self.slots and sid not in seen:
-                    chain.append(self.slots[sid])
-            if not chain:
-                chain = list(self.slots.values())
-            reason += "+failsafe_all_open"
+            if self.cfg.strict_coexistence:
+                reason += "+refused_strict_gate"
+            else:
+                for sid in gpus + mesh_cpus + ["cpu-local"]:
+                    if sid in self.slots and sid not in seen:
+                        chain.append(self.slots[sid])
+                if not chain:
+                    chain = list(self.slots.values())
+                reason += "+failsafe_all_open"
 
         return chain, task_cls, reason
 
-    def _local_cpu_can_admit(self, est_ptoks: int) -> bool:
+    def _local_cpu_can_admit(self, est_ptoks: int, *, consume_reprobe: bool = True) -> bool:
         cpu_sl = self.slots.get("cpu-local")
         if not cpu_sl:
             return False
-        cap = self.local_cpu_allowed_concurrency()
+        cap = self.local_cpu_allowed_concurrency(consume_reprobe=consume_reprobe)
         if cap <= 0 or cpu_sl.active_requests >= cap:
             return False
         p_cap = (
@@ -1187,10 +1634,11 @@ class KettleRouterCore:
     ) -> List[str]:
         if task_cls == TaskClass.COMPACTION and est_ptoks > 1500 and mesh_long:
             return mesh_long + gpus + ["cpu-local"]
-        if self._local_cpu_can_admit(est_ptoks):
+        can_cpu = self._local_cpu_can_admit(est_ptoks, consume_reprobe=not self.cfg.strict_coexistence)
+        if can_cpu:
             return ["cpu-local"] + mesh_cpus + gpus
         # Local CPU is at concurrency limit, prompt-capped, or governor-shed -> overflow!
-        return mesh_cpus + gpus + ["cpu-local"]
+        return mesh_cpus + gpus + ([] if self.cfg.strict_coexistence else ["cpu-local"])
 
     def remember_affinity(self, body: Dict[str, Any], headers: Any, slot_id: str) -> None:
         skey = self._session_key(body, headers)
@@ -1209,10 +1657,10 @@ class KettleRouterCore:
             for s in (["cometlake-ddr4-cpu", "cpu-local", "imac-cpu"] if self.enable_mesh else ["cpu-local"])
             if s in self.slots and self.slots[s].is_available()
         ]
-        if not candidates or not primary_text.strip():
+        if not candidates or not isinstance(primary_text, str) or not primary_text.strip():
             return
         target = candidates[0]
-        if target.slot_id == "cpu-local" and not self._local_cpu_can_admit(512):
+        if target.slot_id == "cpu-local" and not self._local_cpu_can_admit(512, consume_reprobe=False):
             return
 
         def _worker() -> None:
@@ -1233,6 +1681,9 @@ class KettleRouterCore:
                 "stream": False,
             }
             conn: Optional[http.client.HTTPConnection] = None
+            if not self.try_acquire_slot(target, force_fresh_eval=True,
+                                         prompt_tokens=classify_chat_request(review_payload)[1]):
+                return
             try:
                 conn = target.pool.acquire(read_timeout_s=30.0)
                 conn.request(
@@ -1242,8 +1693,11 @@ class KettleRouterCore:
                     headers={"Content-Type": "application/json"},
                 )
                 resp = conn.getresponse()
-                raw = resp.read()
+                raw = resp.read(MAX_GUARDED_BYTES + 1)
                 if resp.status == 200:
+                    if self.cfg.enable_sidecar_output_guard and _validate_sidecar(raw, review_payload, False):
+                        target.record_failure()
+                        return
                     j = json.loads(raw.decode("utf-8", errors="ignore"))
                     note = ((j.get("choices") or [{}])[0].get("message") or {}).get("content", "")
                     with self._lock:
@@ -1255,11 +1709,10 @@ class KettleRouterCore:
             except Exception:
                 pass
             finally:
+                with target.lock:
+                    target.active_requests -= 1
                 if conn is not None:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
+                    conn.close()
 
         threading.Thread(target=_worker, name="kettle-dual-verify", daemon=True).start()
 
@@ -1377,7 +1830,7 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                     "governor": {
                         "state": router.state.name,
                         "reason": router.state_reason,
-                        "local_cpu_allowed_conc": router.local_cpu_allowed_concurrency(),
+                        "local_cpu_allowed_conc": router.local_cpu_allowed_concurrency(consume_reprobe=not router.cfg.strict_coexistence),
                         "g_net_tps": round(router.g_net_tps, 2),
                         "gpu_slowdown_pct": round(router.gpu_slowdown_pct, 2),
                     },
@@ -1408,18 +1861,30 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
 
         self._send_json(404, {"error": {"message": f"Unknown endpoint {path}", "type": "not_found"}})
 
+    def end_headers(self) -> None:
+        self._reply_started = True
+        super().end_headers()
+
     def do_POST(self) -> None:
+        self._reply_started = False
         self._set_nodelay()
         path = self.path.split("?", 1)[0].rstrip("/")
         if path not in ("/v1/chat/completions", "/chat/completions"):
             self._send_json(404, {"error": {"message": f"Unsupported POST {path}", "type": "not_found"}})
             return
 
-        length = int(self.headers.get("Content-Length") or 0)
-        raw_body = self.rfile.read(length) if length > 0 else b"{}"
         try:
-            body = json.loads(raw_body.decode("utf-8"))
-        except json.JSONDecodeError as exc:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length < 0 or "Transfer-Encoding" in self.headers:
+                raise ValueError("expected a content length")
+            raw_body = self.rfile.read(length) if length > 0 else b"{}"
+            body = _strict_json(raw_body.decode("utf-8"))
+            if not isinstance(body, dict):
+                raise ValueError("expected an object")
+            if type(body.get("n", 1)) is not int or body.get("n", 1) < 1:
+                raise ValueError("expected a positive choice count")
+        except (ValueError, RecursionError) as exc:
+            self.close_connection = True
             self._send_json(400, {"error": {"message": f"Invalid JSON: {exc}", "type": "invalid_request_error"}})
             return
 
@@ -1431,15 +1896,27 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
         attempted_slots: List[str] = []
         last_err = "no_slots_configured"
 
-        for idx, slot in enumerate(chain):
-            attempted_slots.append(slot.slot_id)
-            upstream_body = dict(body)
-            upstream_body["model"] = slot.native_model_id
+        if not chain and router.cfg.strict_coexistence:
+            self._send_json(
+                503,
+                {
+                    "error": {
+                        "message": f"Admission refused under strict coexistence ({route_reason}; gov={router.state.name}:{router.state_reason})",
+                        "type": "admission_refused",
+                    }
+                },
+            )
+            return
+
+        prompt_tokens = classify_chat_request(body)[1] if router.cfg.strict_coexistence else 0
+        for slot in chain:
+            upstream_body = dict(body, model=slot.native_model_id)
             encoded = json.dumps(upstream_body).encode("utf-8")
-
-            with slot.lock:
-                slot.active_requests += 1
-
+            if not router.try_acquire_slot(slot, force_fresh_eval=True, prompt_tokens=prompt_tokens):
+                last_err = "slot_capacity_exhausted"
+                continue
+            attempted_slots.append(slot.slot_id)
+            committed = False
             conn: Optional[http.client.HTTPConnection] = None
             t_req = time.perf_counter()
             try:
@@ -1468,12 +1945,11 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
 
                 assert resp is not None
                 if resp.status >= 500:
-                    _ = resp.read()
                     raise RuntimeError(f"upstream HTTP {resp.status}")
 
                 fallback_from = ",".join(attempted_slots[:-1])
-                if idx > 0:
-                    router.fallback_counts[(attempted_slots[idx - 1], slot.slot_id, last_err[:32])] += 1
+                if len(attempted_slots) > 1:
+                    router.fallback_counts[(attempted_slots[-2], slot.slot_id, last_err[:32])] += 1
 
                 meta_headers = {
                     "X-Kettle-Slot": slot.slot_id,
@@ -1487,7 +1963,47 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                 if fallback_from:
                     meta_headers["X-Kettle-Fallback-From"] = fallback_from
 
+                if resp.status >= 400 or (router.cfg.enable_sidecar_output_guard and slot.bus == "cpu"):
+                    expected_length = getattr(resp, "length", None)
+                    raw = resp.read(MAX_GUARDED_BYTES + 1)
+                    # Never return an unread or over-limit socket to the pool.
+                    conn.close()
+                    conn = None
+                    rejected = ""
+                    if len(raw) > MAX_GUARDED_BYTES:
+                        rejected = "response_too_large"
+                    elif expected_length is not None and len(raw) != expected_length:
+                        rejected = "truncated_response"
+                    elif resp.status < 400:
+                        rejected = _validate_sidecar(raw, body, is_stream)
+                    committed = True
+                    if rejected:
+                        slot.record_failure()
+                        router.req_counts[(slot.slot_id, task_cls.value, "malformed_guard")] += 1
+                        meta_headers["X-Kettle-Quality-Guard"] = rejected
+                        self._send_json(502, {"error": {"type": "malformed_sidecar_output",
+                            "message": rejected}}, extra_headers=meta_headers)
+                        return
+                    if resp.status < 400:
+                        # Buffered timing must not seed throughput or TTFT estimates.
+                        slot.record_success(None, [], None, False, 0)
+                        router.remember_affinity(body, self.headers, slot.slot_id)
+                        router.req_counts[(slot.slot_id, task_cls.value, "ok_guarded")] += 1
+                        meta_headers["X-Kettle-Quality-Guard"] = "syntax-only"
+                    self.send_response(resp.status)
+                    media = "text/event-stream" if is_stream and resp.status < 400 else "application/json"
+                    self.send_header("Content-Type", media + "; charset=utf-8")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    for key, value in meta_headers.items():
+                        self.send_header(key, value)
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    self.wfile.flush()
+                    return
                 if is_stream:
+                    committed = True
                     self._relay_sse_stream(
                         router=router,
                         slot=slot,
@@ -1525,11 +2041,26 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                     except Exception:
                         pass
                     conn = None
-                # Continue immediately to next candidate slot in chain (zero dropped request!)
+                if committed or self._reply_started:
+                    # A second HTTP response cannot repair a partially relayed stream.
+                    self.close_connection = True
+                    return
                 continue
             finally:
                 with slot.lock:
                     slot.active_requests = max(0, slot.active_requests - 1)
+
+        if router.cfg.strict_coexistence and last_err == "slot_capacity_exhausted":
+            self._send_json(
+                503,
+                {
+                    "error": {
+                        "message": f"Atomic slot acquisition refused ({route_reason}): {last_err}",
+                        "type": "admission_refused",
+                    }
+                },
+            )
+            return
 
         self._send_json(
             502,
@@ -1597,7 +2128,7 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                 if self._is_dual_bus_concurrent(router, slot):
                     saw_concurrent = True
 
-                # Immediate zero-buffer flush to client first!
+                # Unguarded streams retain immediate relay.
                 try:
                     self.wfile.write(line)
                     if line == b"\n" or line == b"\r\n":
@@ -1660,6 +2191,8 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
             if span > 1e-4:
                 decode_tps = (gen_tokens - 1) / span
 
+        if client_aborted:
+            return
         slot.record_success(ttft_ms, itls_ms, decode_tps, saw_concurrent, gen_tokens)
         router.remember_affinity(body, self.headers, slot.slot_id)
         router.req_counts[(slot.slot_id, task_cls.value, "ok_sse")] += 1
@@ -1878,12 +2411,16 @@ def generate_opencode_config(
 
 def build_slots_from_args(args: argparse.Namespace, toml_cfg: Dict[str, str]) -> Dict[str, BackendSlot]:
     cpu_tps_seed = float(toml_cfg.get("trueline.est_moe_3b_q3_tps", "27.5") or 27.5)
+    local_host_label = getattr(args, "host_profile", "auto")
+    if local_host_label == "auto":
+        local_host_label = toml_cfg.get("meta.hostname", "raptorlake-ddr4") or "raptorlake-ddr4"
+    strict_mode = bool(getattr(args, "strict_coexistence", False))
     slots: Dict[str, BackendSlot] = {
         "gpu-local": BackendSlot(
             slot_id="gpu-local",
             base_url=args.gpu_url,
             bus="gpu",
-            host_label="raptorlake-ddr4",
+            host_label=local_host_label,
             is_local=True,
             max_conc=args.gpu_max_conc,
             solo_tps_seed=args.gpu_tps_seed,
@@ -1894,7 +2431,7 @@ def build_slots_from_args(args: argparse.Namespace, toml_cfg: Dict[str, str]) ->
             slot_id="cpu-local",
             base_url=args.cpu_url,
             bus="cpu",
-            host_label="raptorlake-ddr4",
+            host_label=local_host_label,
             is_local=True,
             max_conc=args.cpu_max_conc,
             solo_tps_seed=cpu_tps_seed,
@@ -1903,39 +2440,46 @@ def build_slots_from_args(args: argparse.Namespace, toml_cfg: Dict[str, str]) ->
         ),
     }
     if args.enable_tailnet_mesh:
-        slots["cometlake-ddr4-cpu"] = BackendSlot(
-            slot_id="cometlake-ddr4-cpu",
-            base_url=args.cometlake-ddr4_cpu_url,
-            bus="cpu",
-            host_label="cometlake-ddr4",
-            is_local=False,
-            max_conc=4,
-            solo_tps_seed=30.06,  # configs/presets/i9-10900-ddr4.toml
-            max_prompt_tokens=8192,
-            pp_tps_est=165.0,
-        )
-        slots["cometlake-ddr4-gpu"] = BackendSlot(
-            slot_id="cometlake-ddr4-gpu",
-            base_url=args.cometlake-ddr4_gpu_url,
-            bus="gpu",
-            host_label="cometlake-ddr4",
-            is_local=False,
-            max_conc=4,
-            solo_tps_seed=88.0,
-            max_prompt_tokens=32768,
-            pp_tps_est=2200.0,
-        )
-        slots["imac-cpu"] = BackendSlot(
-            slot_id="imac-cpu",
-            base_url=args.imac_cpu_url,
-            bus="cpu",
-            host_label="imac-2020",
-            is_local=False,
-            max_conc=2,
-            solo_tps_seed=17.01,  # configs/presets/imac-i9-10910-ddr4-2667.toml
-            max_prompt_tokens=32768,
-            pp_tps_est=95.0,
-        )
+        stale_defaults = {"http://peer-cpu:18082", "http://peer-gpu:18081", "http://peer-imac:18082", ""}
+        cml_cpu_url = args.cometlake_ddr4_cpu_url
+        cml_gpu_url = args.cometlake_ddr4_gpu_url
+        imac_cpu_url = args.imac_cpu_url
+        if not strict_mode or cml_cpu_url not in stale_defaults:
+            slots["cometlake-ddr4-cpu"] = BackendSlot(
+                slot_id="cometlake-ddr4-cpu",
+                base_url=cml_cpu_url,
+                bus="cpu",
+                host_label="cometlake-ddr4",
+                is_local=False,
+                max_conc=1 if strict_mode else 4,
+                solo_tps_seed=30.06,  # configs/presets/i9-10900-ddr4.toml
+                max_prompt_tokens=8192,
+                pp_tps_est=165.0,
+            )
+        if not strict_mode or cml_gpu_url not in stale_defaults:
+            slots["cometlake-ddr4-gpu"] = BackendSlot(
+                slot_id="cometlake-ddr4-gpu",
+                base_url=cml_gpu_url,
+                bus="gpu",
+                host_label="cometlake-ddr4",
+                is_local=False,
+                max_conc=2 if strict_mode else 4,
+                solo_tps_seed=88.0,
+                max_prompt_tokens=32768,
+                pp_tps_est=2200.0,
+            )
+        if not strict_mode or imac_cpu_url not in stale_defaults:
+            slots["imac-cpu"] = BackendSlot(
+                slot_id="imac-cpu",
+                base_url=imac_cpu_url,
+                bus="cpu",
+                host_label="imac-2020",
+                is_local=False,
+                max_conc=1 if strict_mode else 2,
+                solo_tps_seed=17.01,  # configs/presets/imac-i9-10910-ddr4-2667.toml
+                max_prompt_tokens=32768,
+                pp_tps_est=95.0,
+            )
     return slots
 
 
@@ -1944,10 +2488,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--host", default="127.0.0.1", help="Bind address (use 0.0.0.0 or Tailnet IP for mesh)")
     ap.add_argument("--port", type=int, default=18080, help="Router bind port (default: 18080)")
     ap.add_argument("--kettle-config", default="", help="Optional path to kettle.toml preset")
+    ap.add_argument("--host-profile", choices=("auto", "raptorlake-ddr4", "cometlake-ddr4"), default="auto")
     ap.add_argument("--gpu-url", default="http://127.0.0.1:18081", help="Local primary GPU endpoint")
     ap.add_argument("--cpu-url", default="http://127.0.0.1:18082", help="Local kettle-serve CPU sidecar endpoint")
-    ap.add_argument("--gpu-max-conc", type=int, default=4)
-    ap.add_argument("--cpu-max-conc", type=int, default=2)
+    ap.add_argument("--gpu-max-conc", type=int, default=None)
+    ap.add_argument("--cpu-max-conc", type=int, default=None)
     ap.add_argument("--gpu-tps-seed", type=float, default=100.7)
     ap.add_argument("--sidecar-max-prompt", type=int, default=1200)
 
@@ -1955,18 +2500,28 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--enable-tailnet-mesh", action="store_true", help="Enable cometlake-ddr4 + 2020 iMac Tailnet peers")
     ap.add_argument("--cometlake-ddr4-cpu-url", default="http://peer-cpu:18082")
     ap.add_argument("--cometlake-ddr4-gpu-url", default="http://peer-gpu:18081")
-    ap.add_argument("--imac-cpu-url", default="http://nicholass-imac:18082")
+    ap.add_argument("--imac-cpu-url", default="http://peer-imac:18082")
 
     # Coexistence governor thresholds
     ap.add_argument("--thermal-shed-c", type=float, default=76.0, help="Shed local CPU sidecar above temp (C)")
     ap.add_argument("--swap-shed-mib", type=float, default=64.0, help="Shed local CPU sidecar above swap delta (MiB)")
     ap.add_argument("--strict-zero-swap", action="store_true", help="Use absolute swap > 64 MiB instead of delta")
-    ap.add_argument("--max-gpu-slowdown-pct", type=float, default=5.0, help="Max concurrent GPU slowdown budget (%%)")
+    ap.add_argument("--max-gpu-slowdown-pct", type=float, default=None, help="Max concurrent GPU slowdown budget (%%)")
+    ap.add_argument("--strict-coexistence", action="store_true", help="Enable strict 1.7%% / 2G+1C / fail-closed safety mode")
+    ap.add_argument("--thermal-lockout-file", default="", help="Read-only thermal lockout sentinel path")
+    ap.add_argument("--enable-sidecar-output-guard", action="store_true", help="Buffer and check CPU JSON and SSE responses before forwarding")
 
     # OpenCode emitter
     ap.add_argument("--emit-opencode", metavar="OUT_PATH", default="", help="Write opencode.json ('-' for stdout)")
     ap.add_argument("--opencode-legacy-key", action="store_true", help="Use legacy 'agent' key instead of 'agents'")
     args = ap.parse_args(argv)
+
+    if args.gpu_max_conc is None:
+        args.gpu_max_conc = 2 if args.strict_coexistence else 4
+    if args.cpu_max_conc is None:
+        args.cpu_max_conc = 1 if args.strict_coexistence else 2
+    if args.max_gpu_slowdown_pct is None:
+        args.max_gpu_slowdown_pct = 1.7 if args.strict_coexistence else 5.0
 
     if args.emit_opencode:
         cfg_obj = generate_opencode_config(
@@ -1989,6 +2544,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         # Stay at least 2.0 C below kettle-serve's hard exit(2) thermal gate!
         thermal_shed = min(thermal_shed, float(toml_cfg["trueline.thermal_abort_c"]) - 2.0)
 
+    host_limit = 0.0
+    if args.host_profile == "cometlake-ddr4":
+        host_limit = 80.0
+    elif args.host_profile == "raptorlake-ddr4":
+        host_limit = 85.0
+    lockout_path = args.thermal_lockout_file or ("/run/kettle/thermal_lockout" if args.strict_coexistence else "")
+
     gov_cfg = GovernorConfig(
         thermal_soft_c=thermal_shed - 2.0,
         thermal_shed_c=thermal_shed,
@@ -1997,6 +2559,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         strict_zero_swap=args.strict_zero_swap,
         max_gpu_slowdown_pct=args.max_gpu_slowdown_pct,
         sidecar_prompt_cap_full=args.sidecar_max_prompt,
+        strict_coexistence=args.strict_coexistence,
+        host_thermal_limit_c=host_limit,
+        thermal_lockout_file=lockout_path,
+        enable_sidecar_output_guard=args.enable_sidecar_output_guard or args.strict_coexistence,
     )
     slots = build_slots_from_args(args, toml_cfg)
     router = KettleRouterCore(slots=slots, gov_cfg=gov_cfg, enable_mesh=args.enable_tailnet_mesh)

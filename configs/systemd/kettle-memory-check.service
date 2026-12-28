@@ -1,0 +1,14 @@
+[Unit]
+Description=Check simultaneous CPU and GPU inference memory use
+After=glimmer.service usualkettle.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /usr/local/sbin/kettle-memory-check --cache-ceiling-mib 512 --checkpoint-ceiling 4 --interval 5 --json
+TimeoutStartSec=60
+Nice=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
