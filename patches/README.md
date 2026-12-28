@@ -39,3 +39,43 @@ cmake --build build-cml -j --target llama-quantize llama-server llama-bench llam
 ./build/bin/llama-quantize --allow-requantize Qwen2.5-7B-Instruct-Q4_K_M.gguf Qwen2.5-7B-KLAT_E8_128.gguf KLAT_E8_128 8
 KETTLE_TWOSTAGE_HEAD=1 ./build/bin/llama-completion -m Qwen2.5-7B-KLAT_E8_128.gguf -t 8 --temp 0 -n 128 -p "Explain dual-channel DDR4 bank-group interleaving."
 ```
+
+## Optional KQ3S_64 head correction (UK-163)
+
+[`kq3s-head-index.patch`](kq3s-head-index.patch) fixes the input lane index
+in the two-stage head's coarse-weight cache. In each 16-weight group, the
+canonical R4K4 repacker reads lane `4 * k4 + c`. The earlier head read
+`4 * c + k4`, transposing each 4×4 tile.
+
+Apply this one-line fix in a disposable `llama.cpp` checkout at `358311e`
+after the hybrid patch above and **one** of these alternative extensions.
+Both extensions start from the same head source. The hybrid base alone
+does not contain this KQ3S packing loop.
+
+- `usualkettle-dossier-improvements.patch` provides head blob `0a6a2ff`.
+- `usualkettle-neutrino2-upgrades.patch` provides head blob `34dd127`.
+
+From that prepared engine checkout, before building, run
+
+```sh
+fix=/path/to/usualkettle/patches/kq3s-head-index.patch
+git apply --check "$fix" && git apply "$fix"
+```
+
+To undo only this change, use `git apply --reverse "$fix"`.
+
+Run the offline regression from the UsualKettle repository root with
+Python 3, Git and a C++17 compiler (`CXX` defaults to `c++`).
+
+```sh
+python3 tests/test_kettle_head_patch.py
+```
+
+The test reconstructs only `ggml/src/ggml-cpu/kettle-twostage-head.cpp`
+for each variant in a temporary directory, checks byte-exact rollback and
+compiles the actual before/after loops against the hybrid patch's scalar
+`repack_kq3s_64_to_r4k4`. The original loop must differ on 192 of 256
+single-position inputs and all 1,000 seeded random inputs. The corrected
+loop must match every packed byte, including the scales. This verifies
+packing only. Full engine builds, inference quality, throughput and
+concurrency require separate checks.

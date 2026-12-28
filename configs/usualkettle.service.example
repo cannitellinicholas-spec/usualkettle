@@ -34,6 +34,11 @@ Nice=15
 MemoryHigh=20G
 MemoryMax=23G
 MemorySwapMax=0
+# Reserve host RAM for both services. See docs/RESIDENT_INFERENCE.md
+# for version checks, measured capacity and the companion GPU profile.
+Environment=LLAMA_ARG_CACHE_RAM=512
+Environment=LLAMA_ARG_CTX_CHECKPOINTS=4
+Environment=LLAMA_ARG_LOAD_MODE=none
 Restart=on-failure
 RestartSec=10
 

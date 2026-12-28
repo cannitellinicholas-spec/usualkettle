@@ -2,7 +2,7 @@ name: Multi-ISA CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
   workflow_dispatch:
 
@@ -10,6 +10,17 @@ permissions:
   contents: read
 
 jobs:
+  inference-checks:
+    name: Inference regression tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Git and a C++ compiler for the KQ3S patch regression
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ git
+      - run: python3 -B -m unittest discover -s tests -p 'test_kettle_*.py'
+
   ubuntu-cometlake-isa-gate:
     name: Ubuntu x86-64-v3 Comet Lake Safe + objdump ISA-Leak Gate (${{ matrix.label }})
     runs-on: ubuntu-24.04
@@ -24,7 +35,7 @@ jobs:
             cc: clang
             cxx: clang++
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Binutils & QEMU User-Mode Emulator
         run: |
@@ -99,6 +110,7 @@ jobs:
               "test_kettle_kv_attn",
               "test_kettle_kv_qjl",
               "test_kettle_twostage_head",
+              "test_kettle_streaming_guard",
           ]
 
           SYM_RE     = re.compile(r"^[0-9a-fA-F]+\s+<(.+)>:\s*$")
@@ -159,7 +171,7 @@ jobs:
         env:
           KETTLE_CI_RELAX_TIMING: "1"
         run: |
-          for bin in test_kettle_tune test_kettle_engine test_kettle_spec test_kettle_exotic test_kettle_uring test_kettle_coop test_kettle_kv_attn test_kettle_kv_qjl test_kettle_twostage_head; do
+          for bin in test_kettle_tune test_kettle_engine test_kettle_spec test_kettle_exotic test_kettle_uring test_kettle_coop test_kettle_kv_attn test_kettle_kv_qjl test_kettle_twostage_head test_kettle_streaming_guard; do
             echo "=== QEMU Skylake-Client: $bin ==="
             qemu-x86_64 -cpu Skylake-Client "./build-v3/$bin"
           done
@@ -187,7 +199,7 @@ jobs:
             cc: clang
             cxx: clang++
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install liburing-dev, pkg-config, Binutils & QEMU
         run: |
@@ -251,7 +263,7 @@ jobs:
     name: macOS x86_64 (Comet Lake AppleClang) + CTest + ISA Gate
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Configure & Build macOS x86_64 (-march=x86-64-v3 + IOKit AppleSMC)
         run: |
@@ -265,7 +277,7 @@ jobs:
 
       - name: Verify Mach-O x86_64 Slice & Run Mach-O objdump ISA-Leak Gate
         run: |
-          for bin in kettle-tune kettle-bench kettle-serve kettle-coopd test_kettle_tune test_kettle_engine test_kettle_spec test_kettle_exotic test_kettle_uring test_kettle_coop test_kettle_coop_e2e test_kettle_kv_attn test_kettle_kv_qjl test_kettle_twostage_head; do
+          for bin in kettle-tune kettle-bench kettle-serve kettle-coopd test_kettle_tune test_kettle_engine test_kettle_spec test_kettle_exotic test_kettle_uring test_kettle_coop test_kettle_coop_e2e test_kettle_kv_attn test_kettle_kv_qjl test_kettle_twostage_head test_kettle_streaming_guard; do
             actual="$(lipo -archs "build-macos-x86_64/$bin")"
             echo "$bin -> $actual"
             test "$actual" = "x86_64"
@@ -295,7 +307,7 @@ jobs:
           WAITPKG_RE = re.compile(r"\b(?:tpause|umonitor|umwait)\b", re.I)
 
           leaks = []
-          for name in ("kettle-tune", "kettle-bench", "kettle-serve", "kettle-coopd", "test_kettle_engine", "test_kettle_exotic", "test_kettle_coop", "test_kettle_coop_e2e", "test_kettle_kv_attn", "test_kettle_kv_qjl", "test_kettle_twostage_head"):
+          for name in ("kettle-tune", "kettle-bench", "kettle-serve", "kettle-coopd", "test_kettle_engine", "test_kettle_exotic", "test_kettle_coop", "test_kettle_coop_e2e", "test_kettle_kv_attn", "test_kettle_kv_qjl", "test_kettle_twostage_head", "test_kettle_streaming_guard"):
               out = subprocess.check_output(["/usr/bin/objdump", "-d", "-C", "--no-show-raw-insn", f"build-macos-x86_64/{name}"], text=True)
               cur_sym = "<header>"
               for line in out.splitlines():
@@ -326,7 +338,7 @@ jobs:
     name: Python Tools (Zero-Dep Stdlib & SVG/Router Gate)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Byte-Compile All Python Tools (Stdlib Only)
         run: |
@@ -334,6 +346,8 @@ jobs:
             tools/bench_dualbus.py \
             tools/gen_charts.py \
             tools/kettle_cli.py \
+            tools/kettle_memory_check.py \
+            tools/kettle_prefix_replay.py \
             tools/kettle_router.py \
             tools/pack_cold_bricks.py \
             tools/run_trueline_suite.py \

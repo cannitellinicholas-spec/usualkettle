@@ -116,6 +116,14 @@ KETTLE_TWOSTAGE_HEAD=1 /path/to/usualkettle/build/kettle-serve \
   --model Qwen2.5-7B-KLAT_E8_128.gguf
 ```
 
+### 4. Running CPU and GPU inference together on Linux
+
+The [resident inference guide](docs/RESIDENT_INFERENCE.md) covers host RAM budgeting, systemd profiles and a read-only check for swap and model file re-reads during simultaneous decoding.
+
+### 5. Testing inference changes
+
+The [inference testing guide](docs/VERIFIED_INFERENCE.md) covers the opt-in router and response guard, exact masked scoring, the KQ3S follow-up patch and the offline prompt replay tool.
+
 ## Contributing & License
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). Released under the **MIT License** — see [`LICENSE`](LICENSE).

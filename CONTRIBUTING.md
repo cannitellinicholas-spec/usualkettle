@@ -24,6 +24,9 @@ KETTLE_FORCE_AVX2=1 ctest --test-dir build-v3 --output-on-failure
 
 # Zero-dep Python CLI self-tests
 python3 tools/kettle_cli.py selftest
+
+# Offline inference regression tests (router, governor, memory check, prefix replay, KQ3S patch)
+python3 -B -m unittest discover -s tests -p 'test_kettle_*.py'
 ```
 
 CI enforces all of the above plus an automated `objdump -d` ISA-leak gate across every ELF/Mach-O target, QEMU Skylake-Client non-`SIGILL` execution, ASan+UBSan, and `macos-15-intel` builds.
