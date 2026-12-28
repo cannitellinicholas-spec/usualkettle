@@ -2,7 +2,7 @@ name: Multi-ISA CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
   workflow_dispatch:
 
@@ -14,7 +14,11 @@ jobs:
     name: Inference regression tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - name: Install Git and a C++ compiler for the KQ3S patch regression
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ git
       - run: python3 -B -m unittest discover -s tests -p 'test_kettle_*.py'
 
   ubuntu-cometlake-isa-gate:
@@ -31,7 +35,7 @@ jobs:
             cc: clang
             cxx: clang++
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Binutils & QEMU User-Mode Emulator
         run: |
@@ -195,7 +199,7 @@ jobs:
             cc: clang
             cxx: clang++
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install liburing-dev, pkg-config, Binutils & QEMU
         run: |
@@ -259,7 +263,7 @@ jobs:
     name: macOS x86_64 (Comet Lake AppleClang) + CTest + ISA Gate
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Configure & Build macOS x86_64 (-march=x86-64-v3 + IOKit AppleSMC)
         run: |
@@ -334,7 +338,7 @@ jobs:
     name: Python Tools (Zero-Dep Stdlib & SVG/Router Gate)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Byte-Compile All Python Tools (Stdlib Only)
         run: |
@@ -342,6 +346,8 @@ jobs:
             tools/bench_dualbus.py \
             tools/gen_charts.py \
             tools/kettle_cli.py \
+            tools/kettle_memory_check.py \
+            tools/kettle_prefix_replay.py \
             tools/kettle_router.py \
             tools/pack_cold_bricks.py \
             tools/run_trueline_suite.py \
