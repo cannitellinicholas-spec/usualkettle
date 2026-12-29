@@ -34,3 +34,4 @@ Run the commands in each study from `engine/quality` with absolute paths. Set `L
 - [Expert routing](live/replay/README.md) and [measurement limits](live/replay/PROBE-REVIEW.md)
 - [Expert representation test](live/codec/README.md)
 - [Precomputed prefix timings](live/warm/README.md)
+- [UK-207 calibration and six-core queue comparisons](live/calibrated/README.md)
