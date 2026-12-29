@@ -25,3 +25,12 @@ On Q3_K_M omit MTP, use KETTLE_Q3K_PREFETCH=1 in place of the packing flag and l
 Decode speed is generated tokens divided by summed decode time. The second rate adds prefill time. EOG counts as a generated token. The final prompt token is the first decode input. Both rates exclude startup, tokenization, context creation, client time and queueing. Model load is repeated as metadata in each JSON record and should be counted only once per process. Each prompt clears memory. Temperature is zero, the cap is 48 tokens and each context has 1,024 positions.
 
 Check the first requested Python function against small fixed examples, the first JSON line for exact field values and types and the first three copied lines verbatim. Python evaluation is limited to an allowlist and runs in an isolated interpreter subprocess with resource limits. Use only on the included local benchmark outputs in a disposable environment. The checker does not evaluate arbitrary whole programs. A matched failure is still a failure. Compare complete token sequences within a mode and across modes separately. Sampling and long-context chat quality are outside this suite.
+
+## Standalone experiments
+
+Run the commands in each study from `engine/quality` with absolute paths. Set `LIB` to the M06 build directory containing the shared libraries, and set `ENGINE` and `M06_SRC` to the matching source tree. Each program accepts local files. The package includes synthetic evaluation prompts. It does not download models or control host services.
+
+- [Draft shortlists and head distributions](live/draft/README.md) and [external proposals](live/external/README.md)
+- [Expert routing](live/replay/README.md) and [measurement limits](live/replay/PROBE-REVIEW.md)
+- [Expert representation test](live/codec/README.md)
+- [Precomputed prefix timings](live/warm/README.md)
