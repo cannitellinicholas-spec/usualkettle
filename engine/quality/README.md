@@ -1,5 +1,7 @@
 # CPU completion benchmark
 
+[See the measured CPU rates, checks and limitations](RESULTS.md).
+
 This test compares the release runtime with the experimental runtime on the same host and model file. It covers greedy decoding, Kettle SAM, MTP when present and an n-gram alternative. Use a dedicated, idle CPU window. The harness starts no servers. Keep external thermal and memory guards active.
 
 ## Reproduction

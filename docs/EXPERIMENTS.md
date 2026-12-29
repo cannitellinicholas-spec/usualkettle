@@ -1,10 +1,14 @@
 # UsualKettle CPU experiments after v2.5
 
-This is an offline research branch. The [released v2.5 source](https://github.com/cannitellinicholas-spec/usualkettle/tree/release/v2.5) is the reference. No production configuration is supplied. The latest assembly M06 layers two optional kernels on top of M05. [Build instructions](../engine/README.md) apply to both. The patch manifest pins every modified file. No model weights are included.
+This is an offline research branch. The [released v2.5 source](https://github.com/cannitellinicholas-spec/usualkettle/tree/release/v2.5) is the reference. No production configuration is supplied. The default assembly M06 layers two optional kernels on top of M05. M07 is a separate opt-in scheduling patch. [Build instructions](../engine/README.md) apply to both. The patch manifest pins every modified file. No model weights are included.
 
-## Measured combinations
+## CPU inference and queue follow-up
 
-All model comparisons below use the KAT-Coder CPU runtime with four physical cores on an Intel GFNI and AVX-VNNI host. The main checkpoint has refitted KQ3S_64 experts and F32 recurrent gates. Short tests support development decisions. They do not establish sustained service throughput, task success or behavior under GPU contention.
+[Matched CPU benchmarks](../engine/quality/RESULTS.md) cover two Intel hosts, explicit prompt and decode rates, task grading, the smaller draft projection and the M07 queue. [UK-207](../engine/quality/live/calibrated/README.md) includes the original 1.251× projection gain, its failed generalization to fresh routes and independent six-core controls. The [optional queue patch](../engine/quality/live/uk207m07/README.md) changes repacked expert scheduling without changing weights or launch defaults.
+
+## Earlier measured combinations
+
+The earlier model comparisons below use the KAT-Coder CPU runtime with four physical cores on an Intel GFNI and AVX-VNNI host. The main checkpoint has refitted KQ3S_64 experts and F32 recurrent gates. Short tests support development decisions. They do not establish sustained service throughput, task success or behavior under GPU contention.
 
 ### Eight-row bit-plane experts · UK-062
 
