@@ -1506,8 +1506,17 @@ class StreamWatchdog:
         buf = self._buffers.get(channel, "") + chunk
         self._buffers[channel] = buf
 
-        # Inspect a bounded tail window (aligned back to whitespace so hex literals like 0xFFFFFFFF aren't split)
-        start_idx = max(0, len(buf) - 192)
+        # Check every new character, even when the client coalesces a large
+        # response into one chunk. Carry enough earlier text to detect a
+        # repetition spanning calls, including decomposed accented letters.
+        overlap = max(
+            192,
+            3 * self.spec.min_non_ascii_repeat,
+            self.spec.min_ascii_letter_repeat,
+            self.spec.min_punct_repeat,
+            24 * self.spec.min_ngram_repeats,
+        )
+        start_idx = max(0, len(buf) - len(chunk) - overlap)
         if start_idx > 0:
             ws_pos = buf.rfind(" ", max(0, start_idx - 64), start_idx)
             nl_pos = buf.rfind("\n", max(0, start_idx - 64), start_idx)
