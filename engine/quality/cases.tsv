@@ -1,0 +1,8 @@
+clamp	def clamp(x, lo, hi):\n    """Clamp x to [lo, hi]. Assume lo <= hi. Return a number."""\n    return 
+dup	def first_duplicate(values):\n    """Return the first element seen a second time, or None. Do not mutate values."""\n    seen = set()\n    for x in values:\n        
+unique	def stable_unique(values):\n    """Return a list of integers with duplicates removed in first-seen order."""\n    result = []\n    for x in values:\n        
+runs	from itertools import groupby\n\ndef runs(values):\n    """Consecutive runs as (item, count) pairs. Example: [1,1,2,1] -> [(1,2),(2,1),(1,1)]. Use groupby."""\n    return 
+rotate	def rotated_left(values, n):\n    """Return a new list rotated left n places. Negative and oversize n wrap cyclically."""\n    if not values:\n        return []\n    n %= len(values)\n    return 
+copy	Copy these three lines exactly.\nalpha = sum(x * x for x in values)\nbeta = sum(x * x for x in inputs)\ngamma = sum(x * x for x in targets)\n\nAnswer:\nalpha = sum(
+json	Convert the row to compact single-line JSON. Use exactly keys name, count, active.\nInput: plum | 2 | yes\nJSON: {"name":"plum","count":2,"active":true}\nInput: cedar | 17 | no\nJSON: {"name":"
+edit	Repeat the Python function with the parameter renamed from raw to item everywhere.\n\ndef clean(raw):\n    if raw is None:\n        return ''\n    return raw.strip().lower()\n\nCorrected function:\n\ndef clean(item):\n    if 
