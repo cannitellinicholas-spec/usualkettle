@@ -3255,7 +3255,7 @@ def cmd_selftest(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="kettle",
-        description="UsualKettle TrueLine v3 Zero-Config CLI (doctor | tune | top)",
+        description="UsualKettle TrueLine v3 Zero-Config CLI (doctor | tune | top | rename)",
     )
     ap.add_argument("--version", action="version", version=f"kettle {VERSION}")
     sub = ap.add_subparsers(dest="subcommand")
@@ -3297,6 +3297,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_top.add_argument("--ascii", action="store_true", help="Use pure 7-bit ASCII borders and bars")
     p_top.add_argument("--no-color", action="store_true", help="Disable ANSI colors")
 
+    rename = sub.add_parser("rename", help="Rename a Python parameter without model inference")
+    rename.add_argument("old")
+    rename.add_argument("new")
+    rename.add_argument("source", nargs="?", default="-", help="UTF-8 file or - for stdin")
+    rename.add_argument("--check", metavar="REPLY", help="validate a reply file instead of printing code")
+
     # kettle selftest
     sub.add_parser("selftest", help="Run built-in zero-dependency unit and live smoke tests")
     return ap
@@ -3305,6 +3311,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[List[str]] = None) -> int:
     ap = build_parser()
     args = ap.parse_args(argv)
+    if args.subcommand == "rename":
+        if __package__:
+            from . import kettle_rename
+        else:
+            import kettle_rename
+        return kettle_rename.run(args)
     if args.subcommand == "doctor":
         return cmd_doctor(args)
     if args.subcommand == "tune":

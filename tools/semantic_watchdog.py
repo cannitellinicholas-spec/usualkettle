@@ -177,6 +177,8 @@ class TaskSpec:
     host_thermal_limit_c: Optional[float] = None
     max_tokens: int = 256
     max_tokens_ceiling: int = 1024
+    # Original UTF-8 source, current parameter name, requested replacement.
+    python_rename: Optional[Tuple[str, str, str]] = None
 
     def payload_digest(self) -> str:
         canonical = {
@@ -196,6 +198,8 @@ class TaskSpec:
             "expect_multilingual": self.expect_multilingual,
             "max_tokens": self.max_tokens,
         }
+        if self.python_rename is not None:
+            canonical["python_rename"] = self.python_rename
         raw = json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()
 
@@ -741,6 +745,30 @@ def validate_completeness(response: ModelResponse, spec: TaskSpec) -> Tuple[List
                             detail=f"Missing required JSON keys: {missing}",
                             evidence={"missing": missing},
                         ))
+
+    if spec.python_rename is not None:
+        if __package__:
+            from . import kettle_rename
+        else:
+            import kettle_rename
+        try:
+            contract = spec.python_rename
+            if not isinstance(contract, tuple) or len(contract) != 3:
+                raise kettle_rename.UnsupportedRename("expected source, old and new")
+            expected = kettle_rename.rename_parameter(*contract)
+        except kettle_rename.UnsupportedRename:
+            issues.append(ValidationIssue(
+                code="UNSUPPORTED_PYTHON_RENAME", field="python_rename",
+                severity=Severity.HARD_REJECT, retryable=False,
+                detail="Cannot establish safe parameter spans for this request.",
+            ))
+        else:
+            if response.tool_calls or not kettle_rename.matches(expected, content):
+                issues.append(ValidationIssue(
+                    code="WRONG_PYTHON_RENAME", field="content",
+                    severity=Severity.HARD_REJECT, retryable=True,
+                    detail="Expected only the requested parameter and reference edits.",
+                ))
 
     # 8. Python code completeness & symbol definitions
     if spec.expect_python:

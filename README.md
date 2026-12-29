@@ -2,9 +2,9 @@
 
 [Lab results, controls and limitations](docs/EXPERIMENTS.md) · [Stable v2.5](https://github.com/cannitellinicholas-spec/usualkettle/tree/release/v2.5)
 
-Use this branch for offline tests. The mixed-precision pilot failed a copy task. Leave it disabled.
+The M06 CPU profile uses the tested native engine. Keep the separate mixed-precision pilot disabled after its failed copy task.
 
-[Runtime architecture](docs/RELEASE-2.5.md) · [Build the engine](engine/README.md) · [Linux comparisons](docs/LINUX-2.5.md) · [264 engineering decisions](docs/AGY-264.md)
+[M06 service settings](docs/M06-SERVICE.md) · [Exact Python parameter edits](docs/PARAMETER-RENAME.md) · [Runtime architecture](docs/RELEASE-2.5.md) · [Build the engine](engine/README.md) · [Linux comparisons](docs/LINUX-2.5.md) · [264 engineering decisions](docs/AGY-264.md)
 
 Earlier benchmarks below describe their original builds.
 
