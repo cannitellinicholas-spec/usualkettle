@@ -24,7 +24,7 @@ All rates are tokens per second. Prefill counts prompt tokens before the first d
 
 These runs used seven prefill threads. Each repeat used the same eight [coding and structured-output tasks](cases.tsv), a 1,024-token context, Q4 keys and values, a 48-token output cap, greedy verification and no GPU layers. The GPUs were idle. KQ3S used the fixed KQ3S_64 checkpoint with a grafted MTP head, MTP3 and optional R8 packing on a hybrid i9-13900KF. Q3_K_M used SAM8 with the Q3_K prefetch option in the candidate on an i9-10900. The prefetch flag alone cannot establish which fast path ran.
 
-Same tokens means an exact match to v2.5 with the same decoding mode, fixed file and host. The KQ3S MTP answers differed from plain greedy on four cases. The copy task failed on both hosts. On Q3_K_M, clamp and rename also failed. Repeats measure timing variability on these particular inputs. They add no new tasks.
+Same tokens means an exact match to v2.5 with the same decoding mode, fixed file and host. Across the pooled six-thread repeats, all 104 completions matched the R06 same-policy reference token for token. Against the four-thread R06 greedy control, 59 of 104 full token streams matched. All 104 requested portions matched. On KQ3S, four of eight tasks per repeat differed only outside the requested portion. The checker takes the first function, first JSON line or first three copy lines. Matching a reference can repeat an error. The copy task failed on both hosts. On Q3_K_M, clamp and rename also failed. Repeats measure timing variability on these particular inputs. They add no new tasks.
 
 R08 compared the complete configuration change. R10 swept threads. R19 compared both builds at matched thread counts. The Q3_K_M process order in R19 was baseline, candidate, candidate, baseline. KQ3S ran one candidate process followed by one baseline. Startup effects and order can bias attribution. The fastest individual seven-thread KQ3S repeat reached 29.26. The average for that configuration was 24.73. Across the six comparable M06 six-thread repeats, the pooled KQ3S rate was 27.10. Across seven such Q3_K_M repeats it was 19.09.
 
@@ -46,7 +46,7 @@ The default-off queue changed decode by **+0.15%** and the combined output rate 
 |Adaptive 32K|146.82|27.90|22.95|14/16|14/16|
 |Utility controller|148.07|26.55|21.99|14/16|10/16|
 
-The 32K shortlist matched the 650 stock tokens across both repeats. It provided no clear decode gain. Adaptive 32K changed one answer on each pass. The utility controller changed three per pass. Keep the full draft and verify with the full target vocabulary. Each arm timed the same instrumentation, including draft work. Shortlist setup and model loading were excluded.
+The 32K shortlist matched the 650 stock tokens across both repeats. It provided no clear decode gain. Adaptive 32K changed one full completion on each pass. The utility controller changed three per pass. All eight differences were outside the requested portions. Each setting passed 14 of 16 checks. Keep the full draft and verify with the full target vocabulary. Each arm timed the same instrumentation, including draft work. Shortlist setup and model loading were excluded.
 
 ## Component decisions
 
