@@ -35,3 +35,4 @@ Run the commands in each study from `engine/quality` with absolute paths. Set `L
 - [Expert representation test](live/codec/README.md)
 - [Precomputed prefix timings](live/warm/README.md)
 - [UK-207 calibration and six-core queue comparisons](live/calibrated/README.md)
+- [32K draft and two-stage head](live/blend/README.md) · [M07 experimental whole-expert queue](live/uk207m07/README.md)

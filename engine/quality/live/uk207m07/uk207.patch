@@ -1,0 +1,119 @@
+--- a/ggml/src/ggml-cpu/repack.cpp
++++ b/ggml/src/ggml-cpu/repack.cpp
+@@ -4479,6 +4479,30 @@
+ #include <cpuid.h>
+ #include "kettle-gate.h"
+ #include "arch/x86/kettle-kq3s-r8k4.h"
++
++namespace uk207 {
++// Process-wide opt-in for an externally pinned P-core pool. Every worker makes
++// the same decision from immutable geometry and the barrier-published row map.
++static bool enabled() {
++    static const bool on = []() {
++        const char * v = getenv("KETTLE_UK207_QUEUE");
++        return v && !strcmp(v, "1");
++    }();
++    return on;
++}
++struct counters {
++    std::atomic<uint64_t> calls{0}, bp_calls{0}, expected{0}, claimed{0}, routes{0}, fallback{0};
++    ~counters() {
++        if (calls.load() || fallback.load()) {
++            fprintf(stderr, "[uk207] queued_ops=%llu bp_ops=%llu expected_experts=%llu claimed_experts=%llu claimed_routes=%llu small_ops=%llu\n",
++                    (unsigned long long) calls.load(), (unsigned long long) bp_calls.load(),
++                    (unsigned long long) expected.load(), (unsigned long long) claimed.load(),
++                    (unsigned long long) routes.load(), (unsigned long long) fallback.load());
++        }
++    }
++};
++static counters counts;
++} // namespace uk207
+ 
+ namespace uk062 {
+ // Never infer the format from a tensor's name after its buffer is allocated.
+@@ -5745,7 +5769,18 @@
+ 
+ #define MMID_MATRIX_ROW(row_id, i1) matrix_rows[(int64_t)(row_id) * (int64_t)n_ids * ne12 + (i1)]
+ 
++        bool queue_candidate = false;
++#ifdef KETTLE_UK126_PILOT
++        if constexpr (is_kq3s_64 && !NEEDS_WHT64) {
++            queue_candidate = !hot_ids && n_as == 256 && n_ids == 8 && nth > 1 &&
++                    ((ne00 == 2048 && ne01 == 512) || (ne00 == 512 && ne01 == 2048)) &&
++                    uk207::enabled();
++        }
++#endif
+         if (ith == 0) {
++            if (queue_candidate && ne12 >= 4) {
++                ggml_threadpool_chunk_set(params->threadpool, 0);
++            }
+             // initialize matrix_row_counts
+             memset(matrix_row_counts, 0, n_as * sizeof(int64_t));
+ 
+@@ -5812,9 +5847,24 @@
+         }
+ #endif
+ 
+-        // compute each matrix multiplication in sequence
+-        for (int cur_a = 0; cur_a < n_as; ++cur_a) {
++        // Local lists keep the existing workspace size and avoid a second barrier.
++        // Stable expert order. Each nonempty expert owns disjoint destination rows.
++        int active_ids[is_kq3s_64 ? 256 : 1];
++        int active = 0, claimed = 0;
++        int64_t claimed_routes = 0;
++        if (queue_candidate && ne12 >= 4) {
++            for (int a = 0; a < n_as; ++a) {
++                if (matrix_row_counts[a]) { active_ids[active++] = a; }
++            }
++        }
++        const bool whole = queue_candidate && active >= 2*nth;
++        const int limit = whole ? active : n_as;
++        for (int ticket = whole ? ggml_threadpool_chunk_add(params->threadpool, 1) : 0;
++                ticket < limit;
++                ticket = whole ? ggml_threadpool_chunk_add(params->threadpool, 1) : ticket + 1) {
++            const int cur_a = whole ? active_ids[ticket] : ticket;
+             const int64_t cne1 = matrix_row_counts[cur_a];
++            if (whole) { ++claimed; claimed_routes += cne1; }
+ 
+             if (cne1 == 0) {
+                 continue;
+@@ -5833,8 +5883,8 @@
+             //const int64_t nr0 = ne01; // src0 rows
+             const int64_t nr1 = cne1; // src1 rows
+ 
+-            int64_t src0_cur_start = (ith * ne01) / nth;
+-            int64_t src0_cur_end   = ((ith + 1) * ne01) / nth;
++            int64_t src0_cur_start = whole ? 0 : (ith * ne01) / nth;
++            int64_t src0_cur_end   = whole ? ne01 : ((ith + 1) * ne01) / nth;
+ 
+             // Align boundaries to NB_COLS - round up to ensure all data is included
+             src0_cur_start = ((src0_cur_start+lanes-1)/lanes)*lanes;
+@@ -5850,7 +5900,7 @@
+ #ifdef KETTLE_UK126_PILOT
+             if constexpr (BP) {
+                 if (!is_hot) {
+-                    if (!ith) uk062::counts.grouped.fetch_add(nr1,std::memory_order_relaxed);
++                    if (whole || !ith) uk062::counts.grouped.fetch_add(nr1,std::memory_order_relaxed);
+                     const void * weights=src0_cur+src0_cur_start*nb01;
+                     for (int64_t first=0; first<nr1; first+=8) {
+                         const int count=int(std::min<int64_t>(8,nr1-first));
+@@ -5949,6 +5999,19 @@
+                     src0_cur + src0_cur_start * nb01, src1_col, 1, src0_cur_end - src0_cur_start);
+             }
+         }
++#ifdef KETTLE_UK126_PILOT
++        if (whole) {
++            if (!ith) {
++                uk207::counts.calls.fetch_add(1, std::memory_order_relaxed);
++                uk207::counts.bp_calls.fetch_add(BP ? 1 : 0, std::memory_order_relaxed);
++                uk207::counts.expected.fetch_add(active, std::memory_order_relaxed);
++            }
++            uk207::counts.claimed.fetch_add(claimed, std::memory_order_relaxed);
++            uk207::counts.routes.fetch_add(claimed_routes, std::memory_order_relaxed);
++        } else if (queue_candidate && !ith) {
++            uk207::counts.fallback.fetch_add(1, std::memory_order_relaxed);
++        }
++#endif
+ #undef MMID_MATRIX_ROW
+     }
+ 
