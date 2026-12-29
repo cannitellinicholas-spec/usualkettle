@@ -1,0 +1,25 @@
+[Unit]
+Description=Observe board and package telemetry and protect CPU Kettle
+After=local-fs.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+RuntimeDirectory=kettle-coexist
+Environment="KETTLE_GUARD_ARGS=--cutoff 80"
+EnvironmentFile=-/etc/default/kettle-coexist
+ExecStart=/usr/bin/python3 -I -B /usr/local/sbin/kettle-coexist $KETTLE_GUARD_ARGS
+ExecStopPost=/usr/bin/python3 -I -B /usr/local/sbin/kettle-coexist --fail-safe
+Restart=always
+RestartSec=3
+WatchdogSec=12
+NotifyAccess=main
+TimeoutStopSec=8
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

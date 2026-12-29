@@ -4,7 +4,7 @@
 
 The M06 CPU profile uses the tested native engine. Keep the separate mixed-precision pilot disabled after its failed copy task.
 
-[M06 service settings](docs/M06-SERVICE.md) · [Exact Python parameter edits](docs/PARAMETER-RENAME.md) · [Runtime architecture](docs/RELEASE-2.5.md) · [Build the engine](engine/README.md) · [Linux comparisons](docs/LINUX-2.5.md) · [264 engineering decisions](docs/AGY-264.md)
+[Simultaneous generation and protection](docs/COEXIST.md) · [M06 service settings](docs/M06-SERVICE.md) · [Exact Python parameter edits](docs/PARAMETER-RENAME.md) · [Runtime architecture](docs/RELEASE-2.5.md) · [Build the engine](engine/README.md) · [Linux comparisons](docs/LINUX-2.5.md) · [264 engineering decisions](docs/AGY-264.md)
 
 Earlier benchmarks below describe their original builds.
 
