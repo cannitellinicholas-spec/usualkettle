@@ -1,0 +1,662 @@
+{
+  "model": "Kwaipilot_KAT-Coder-V2.5-Dev-Q3_K_M.gguf",
+  "model_bytes": 16226548128,
+  "os": "Linux",
+  "architecture": "x86_64",
+  "cpu_set": "1,2,3,4",
+  "order": [
+    [
+      "reference",
+      "v20",
+      "v25"
+    ],
+    [
+      "v20",
+      "v25",
+      "reference"
+    ],
+    [
+      "v25",
+      "reference",
+      "v20"
+    ]
+  ],
+  "rows": [
+    {
+      "avg_ts": 49.602549,
+      "stddev_ts": 2.727851,
+      "samples_ns": [
+        2752927327,
+        2480312661,
+        2524391392
+      ],
+      "samples_ts": [
+        46.496,
+        51.6064,
+        50.7053
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "reference",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 13.39628,
+      "stddev_ts": 0.222875,
+      "samples_ns": [
+        2408116673,
+        2415481133,
+        2343881431
+      ],
+      "samples_ts": [
+        13.2884,
+        13.2479,
+        13.6526
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "reference",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 65.212946,
+      "stddev_ts": 0.487638,
+      "samples_ns": [
+        1976764527,
+        1947547456,
+        1964308612
+      ],
+      "samples_ts": [
+        64.7523,
+        65.7237,
+        65.1629
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v20",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 14.609385,
+      "stddev_ts": 0.138087,
+      "samples_ns": [
+        2191898711,
+        2210454009,
+        2169156813
+      ],
+      "samples_ts": [
+        14.5992,
+        14.4767,
+        14.7523
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v20",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 65.203822,
+      "stddev_ts": 0.306391,
+      "samples_ns": [
+        1968655271,
+        1952484697,
+        1968171779
+      ],
+      "samples_ts": [
+        65.019,
+        65.5575,
+        65.035
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v25",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 14.321312,
+      "stddev_ts": 0.088627,
+      "samples_ns": [
+        2242695004,
+        2242190834,
+        2218581071
+      ],
+      "samples_ts": [
+        14.2685,
+        14.2718,
+        14.4236
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v25",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 62.899809,
+      "stddev_ts": 1.685148,
+      "samples_ns": [
+        1979301990,
+        2040941460,
+        2087614187
+      ],
+      "samples_ts": [
+        64.6693,
+        62.7162,
+        61.314
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 1,
+      "binary": "v20",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 14.393887,
+      "stddev_ts": 0.061221,
+      "samples_ns": [
+        2220111676,
+        2233823394,
+        2215643679
+      ],
+      "samples_ts": [
+        14.4137,
+        14.3252,
+        14.4428
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 1,
+      "binary": "v20",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 61.278857,
+      "stddev_ts": 1.777625,
+      "samples_ns": [
+        2050202864,
+        2058805999,
+        2161002568
+      ],
+      "samples_ts": [
+        62.4328,
+        62.172,
+        59.2318
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 1,
+      "binary": "v25",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 14.163861,
+      "stddev_ts": 0.377711,
+      "samples_ns": [
+        2330091458,
+        2234869136,
+        2216111964
+      ],
+      "samples_ts": [
+        13.7334,
+        14.3185,
+        14.4397
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 1,
+      "binary": "v25",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 61.938617,
+      "stddev_ts": 1.023989,
+      "samples_ns": [
+        2034143984,
+        2064224549,
+        2102449703
+      ],
+      "samples_ts": [
+        62.9257,
+        62.0088,
+        60.8814
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 1,
+      "binary": "reference",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 14.620365,
+      "stddev_ts": 0.064315,
+      "samples_ns": [
+        2184718372,
+        2199769510,
+        2181780734
+      ],
+      "samples_ts": [
+        14.6472,
+        14.547,
+        14.6669
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 1,
+      "binary": "reference",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 62.076235,
+      "stddev_ts": 0.808538,
+      "samples_ns": [
+        2032969672,
+        2068230926,
+        2085438323
+      ],
+      "samples_ts": [
+        62.9621,
+        61.8886,
+        61.378
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 2,
+      "binary": "v25",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 14.599171,
+      "stddev_ts": 0.25263,
+      "samples_ns": [
+        2168846387,
+        2236563591,
+        2171631858
+      ],
+      "samples_ts": [
+        14.7544,
+        14.3077,
+        14.7355
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 2,
+      "binary": "v25",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 62.383365,
+      "stddev_ts": 0.762384,
+      "samples_ns": [
+        2024459196,
+        2058534346,
+        2073103732
+      ],
+      "samples_ts": [
+        63.2268,
+        62.1802,
+        61.7432
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 2,
+      "binary": "reference",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 14.691957,
+      "stddev_ts": 0.043813,
+      "samples_ns": [
+        2184992045,
+        2177139059,
+        2172094968
+      ],
+      "samples_ts": [
+        14.6454,
+        14.6982,
+        14.7323
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 2,
+      "binary": "reference",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 60.388282,
+      "stddev_ts": 2.403911,
+      "samples_ns": [
+        2221554377,
+        2067333072,
+        2076842784
+      ],
+      "samples_ts": [
+        57.6173,
+        61.9155,
+        61.632
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 2,
+      "binary": "v20",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 14.714772,
+      "stddev_ts": 0.045818,
+      "samples_ns": [
+        2180331350,
+        2167197936,
+        2176569118
+      ],
+      "samples_ts": [
+        14.6767,
+        14.7656,
+        14.702
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 16215558656,
+      "model_n_params": 34660610688,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "Intel(R) Core(TM) i9-10900 CPU @ 2.80GHz",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 2,
+      "binary": "v20",
+      "phase": "tg"
+    }
+  ],
+  "flags": [
+    "-ngl",
+    "0",
+    "-t",
+    "4",
+    "--poll",
+    "0",
+    "-fa",
+    "on",
+    "-ctk",
+    "q4_0",
+    "-ctv",
+    "q4_0",
+    "-p",
+    "128",
+    "-n",
+    "32",
+    "-r",
+    "3",
+    "-o",
+    "json"
+  ],
+  "mode": "CPU, backend benchmark, no server, no head extension, no speculation",
+  "ssm_gate_directory": {
+    "F32": 60
+  },
+  "isolated_repack": [
+    {
+      "byte_exact_cases": 1092,
+      "verified_bytes": 4492384,
+      "invalid_rows_rejected": true
+    },
+    {
+      "rows": 4096,
+      "width": 512,
+      "bytes": 851968,
+      "pairs": 12,
+      "base_ms": 9.09309,
+      "fast_ms": 0.053853,
+      "fast_GBps": 15.8203,
+      "median_speedup": 163.7258,
+      "wins": 12,
+      "ratios": [
+        162.9974,
+        163.0688,
+        163.3638,
+        162.9592,
+        166.9495,
+        171.6222,
+        170.4936,
+        170.4388,
+        164.7718,
+        163.0103,
+        163.6072,
+        163.8443
+      ]
+    },
+    {
+      "rows": 4096,
+      "width": 2048,
+      "bytes": 3407872,
+      "pairs": 12,
+      "base_ms": 35.214825,
+      "fast_ms": 0.206048,
+      "fast_GBps": 16.5393,
+      "median_speedup": 171.0801,
+      "wins": 12,
+      "ratios": [
+        171.8352,
+        169.2259,
+        171.0179,
+        173.1726,
+        171.1422,
+        173.0028,
+        170.4586,
+        174.0196,
+        166.5848,
+        156.1675,
+        145.2449,
+        174.4996
+      ]
+    },
+    {
+      "rows": 32768,
+      "width": 2048,
+      "bytes": 27262976,
+      "pairs": 6,
+      "base_ms": 292.637691,
+      "fast_ms": 3.505057,
+      "fast_GBps": 7.7782,
+      "median_speedup": 82.6657,
+      "wins": 6,
+      "ratios": [
+        84.6798,
+        84.346,
+        80.9854,
+        79.8938,
+        80.8867,
+        85.2694
+      ]
+    }
+  ],
+  "command_wall_seconds": [
+    {
+      "block": 0,
+      "binary": "reference",
+      "elapsed": 41.65
+    },
+    {
+      "block": 0,
+      "binary": "v20",
+      "elapsed": 17.69
+    },
+    {
+      "block": 0,
+      "binary": "v25",
+      "elapsed": 16.51
+    },
+    {
+      "block": 1,
+      "binary": "v20",
+      "elapsed": 16.72
+    },
+    {
+      "block": 1,
+      "binary": "v25",
+      "elapsed": 16.91
+    },
+    {
+      "block": 1,
+      "binary": "reference",
+      "elapsed": 16.61
+    },
+    {
+      "block": 2,
+      "binary": "v25",
+      "elapsed": 16.56
+    },
+    {
+      "block": 2,
+      "binary": "reference",
+      "elapsed": 16.51
+    },
+    {
+      "block": 2,
+      "binary": "v20",
+      "elapsed": 16.84
+    }
+  ],
+  "telemetry": {
+    "bench-kat": {
+      "peak_cpu": 73.0,
+      "min_available_mib": 20125.0,
+      "samples": 347
+    }
+  },
+  "median_of_mean_ts": {
+    "pp": {
+      "reference": 61.938617,
+      "v20": 62.899809,
+      "v25": 62.076235
+    },
+    "tg": {
+      "reference": 14.620365,
+      "v20": 14.609385,
+      "v25": 14.321312
+    }
+  }
+}

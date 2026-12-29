@@ -186,6 +186,113 @@ class RelayTest(unittest.TestCase):
 class LoopbackTest(unittest.TestCase):
     """Exercise the actual handler and upstream parser on ephemeral loopback ports."""
 
+    def test_thermal_during_blocked_response(self):
+        from http.client import HTTPConnection
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import threading
+
+        def serve(server):
+            t = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+            t.start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(t.join, 3)
+            self.addCleanup(server.shutdown)
+            return server.server_port
+
+        cancelled = threading.Event()
+        requests = []
+        available = [{"id": 0, "is_processing": False}]
+        slots = available
+        answer = frame({"content": '{"result":42}'}, "stop") + DONE
+
+        class Upstream(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, raw):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                self.reply(json.dumps(slots).encode() if self.path == "/slots" else b"{}")
+
+            def do_POST(self):
+                requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                # Headers are complete but generation is blocked in the upstream.
+                # Advertise a body and send a private prefix, then wait for EOF.
+                self.send_response(200)
+                self.send_header("Content-Length", "512")
+                self.end_headers()
+                self.wfile.write(b"private-prefix")
+                self.wfile.flush()
+                sensors.read_cpu_temp_c.return_value = 80.0
+                self.connection.settimeout(2.0)
+                if self.connection.recv(1) == b"":
+                    cancelled.set()
+
+        backend = serve(ThreadingHTTPServer(("127.0.0.1", 0), Upstream))
+        cpu = r.BackendSlot("cpu-local", f"http://127.0.0.1:{backend}", "cpu", "test", True, 1, 25)
+        sensors = Mock(startup_swap_mib=0, _os="fixture")
+        sensors.read_smc_snapshot.return_value = {}
+        sensors.read_cpu_temp_c.return_value = 50
+        sensors.read_gpu_telemetry.return_value = (0, 20, False)
+        sensors.read_mem_and_swap.return_value = (8, 0)
+        with patch.object(r, "HardwareSensors", return_value=sensors):
+            core = r.KettleRouterCore({"cpu-local": cpu}, r.GovernorConfig(strict_coexistence=True))
+        core._evaluate_governor_step()
+        front = serve(r.ThreadingKettleHTTPServer(("127.0.0.1", 0), core))
+
+        def ask():
+            conn = HTTPConnection("127.0.0.1", front, timeout=3)
+            try:
+                req = dict(JSON, model="kettle/sidecar-cpu", stream=True,
+                           messages=[dict(role="user", content="extract")])
+                conn.request("POST", "/v1/chat/completions", json.dumps(req))
+                reply = conn.getresponse()
+                return reply.status, reply.read()
+            finally:
+                conn.close()
+
+
+        code, payload = ask()
+        self.assertEqual(code, 503)
+        self.assertEqual(json.loads(payload)["error"]["type"], "thermal_abort")
+        self.assertNotIn(b"private", payload)
+        self.assertTrue(cancelled.wait(2))
+        self.assertEqual(len(requests), 1)
+        self.assertTrue(cpu.drain_pending)
+        self.assertTrue(core.host_hard_lockout)
+        self.assertFalse(core.try_acquire_slot(cpu))
+        self.assertFalse(core.try_acquire_slot(cpu))
+        self.assertTrue(core.thermal_lockout_active)
+        self.assertFalse(cpu.drain_pending)
+        cpu.drain_pending = True
+        sensors.read_cpu_temp_c.return_value = 50.0
+        slots = [{"id": 0, "is_processing": True}]
+        self.assertFalse(core.try_acquire_slot(cpu))
+        self.assertTrue(cpu.drain_pending)
+        slots = available
+        self.assertFalse(core.try_acquire_slot(cpu))
+        self.assertTrue(cpu.drain_pending)
+        slots = []
+        self.assertFalse(core.try_acquire_slot(cpu))
+        self.assertEqual(cpu.drain_idle_samples, 0)
+        slots = available
+        self.assertFalse(core.try_acquire_slot(cpu))
+        self.assertTrue(cpu.drain_pending)
+        self.assertFalse(core.try_acquire_slot(cpu))
+        self.assertFalse(cpu.drain_pending)
+        # A drained slot does not erase the thermal cooldown.
+        self.assertTrue(core.host_hard_lockout)
+        core._last_breach_ts -= 25
+        for _ in range(3):
+            core._last_clean_sample_ts -= 1
+            core._evaluate_governor_step()
+        self.assertTrue(core.try_acquire_slot(cpu))
+        self.assertEqual(len(requests), 1)
+
     def test_live_slot_check_and_guarded_relay(self):
         from http.client import HTTPConnection
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

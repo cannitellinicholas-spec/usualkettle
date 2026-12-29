@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 450" width="920" height="450" role="img" aria-label="GATED_DELTA_NET 43/43 Wins &amp; Write-Free Speculative Rollback">
-  <title>GATED_DELTA_NET 43/43 Wins &amp; Write-Free Speculative Rollback</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 450" width="920" height="450" role="img" aria-label="Gated DeltaNet speed range and speculative rollback">
+  <title>Gated DeltaNet speed range and speculative rollback</title>
   <defs>
     <linearGradient id="grad-blue" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1f6feb"/><stop offset="100%" stop-color="#58a6ff"/></linearGradient>
     <linearGradient id="grad-green" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#238636"/><stop offset="100%" stop-color="#3fb950"/></linearGradient>
@@ -9,73 +9,25 @@
     <linearGradient id="grad-red" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#da3633"/><stop offset="100%" stop-color="#f85149"/></linearGradient>
   </defs>
   <rect x="1" y="1" width="918" height="448" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
-  <text x="26.0" y="34.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">Hybrid SSM &amp; Gated DeltaNet — 43/43 Kernel Wins + Write-Free Tree Verify</text>
-  <text x="26.0" y="54.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Algebraic single-store AVX2/FMA recurrence + rank-1 factor ring speculative rollback on raptorlake-ddr4 (i9-13900KF)</text>
-  <rect x="720.0" y="18.0" width="176.0" height="26.0" rx="13.0" fill="#1c2128" stroke="#bc8cff" stroke-width="1.2"/>
-  <text x="808.0" y="35.4" fill="#bc8cff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="middle">43/43 Shapes &gt; 1.00×</text>
+  <text x="26.0" y="34.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">Gated DeltaNet kernel speed and speculative rollback</text>
+  <text x="26.0" y="54.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Kernel ratios compare the recurrent operation with its reference implementation.</text>
+  <rect x="750.4" y="18.0" width="145.6" height="26.0" rx="13.0" fill="#1c2128" stroke="#bc8cff" stroke-width="1.2"/>
+  <text x="823.2" y="35.4" fill="#bc8cff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="middle">Archived summary</text>
   <rect x="24.0" y="72.0" width="550.0" height="334.0" rx="10.0" fill="#161b22" stroke="#30363d" stroke-width="1.0"/>
-  <text x="42.0" y="98.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" text-anchor="start">GATED_DELTA_NET Speedup Across All 43 Backend-Op Shapes</text>
-  <text x="42.0" y="115.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">Sorted speedup profile vs mainline ggml: 1.08× floor -&gt; 1.77× peak (0 regressions)</text>
-  <line x1="80.0" y1="333.8" x2="554.0" y2="333.8" stroke="#f85149" stroke-width="1.40" stroke-dasharray="5,3"/>
-  <text x="72.0" y="337.8" fill="#f85149" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">1.00×</text>
-  <line x1="80.0" y1="289.4" x2="554.0" y2="289.4" stroke="#21262d" stroke-width="1.00"/>
-  <text x="72.0" y="293.4" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">1.20×</text>
-  <line x1="80.0" y1="245.0" x2="554.0" y2="245.0" stroke="#21262d" stroke-width="1.00"/>
-  <text x="72.0" y="249.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">1.40×</text>
-  <line x1="80.0" y1="200.6" x2="554.0" y2="200.6" stroke="#21262d" stroke-width="1.00"/>
-  <text x="72.0" y="204.6" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">1.60×</text>
-  <line x1="80.0" y1="156.2" x2="554.0" y2="156.2" stroke="#21262d" stroke-width="1.00"/>
-  <text x="72.0" y="160.2" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">1.80×</text>
-  <rect x="81.5" y="316.0" width="8.0" height="17.8" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="92.5" y="313.8" width="8.0" height="20.0" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="103.5" y="311.6" width="8.0" height="22.2" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="114.6" y="308.9" width="8.0" height="24.9" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="125.6" y="306.3" width="8.0" height="27.5" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="136.6" y="303.4" width="8.0" height="30.4" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="147.6" y="300.3" width="8.0" height="33.5" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="158.7" y="296.9" width="8.0" height="36.9" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="169.7" y="293.4" width="8.0" height="40.4" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="180.7" y="289.8" width="8.0" height="44.0" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="191.7" y="286.1" width="8.0" height="47.7" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="202.8" y="282.3" width="8.0" height="51.5" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="213.8" y="278.3" width="8.0" height="55.5" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="224.8" y="274.3" width="8.0" height="59.5" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="235.8" y="270.1" width="8.0" height="63.7" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="246.8" y="265.9" width="8.0" height="67.9" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="257.9" y="261.6" width="8.0" height="72.2" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="268.9" y="257.2" width="8.0" height="76.6" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="279.9" y="252.8" width="8.0" height="81.0" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="290.9" y="248.3" width="8.0" height="85.5" rx="2.0" fill="url(#grad-blue)"/>
-  <rect x="302.0" y="243.9" width="8.0" height="89.9" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="313.0" y="239.4" width="8.0" height="94.4" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="324.0" y="235.0" width="8.0" height="98.8" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="335.0" y="230.6" width="8.0" height="103.2" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="346.1" y="226.1" width="8.0" height="107.7" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="357.1" y="221.7" width="8.0" height="112.1" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="368.1" y="217.2" width="8.0" height="116.6" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="379.1" y="213.0" width="8.0" height="120.8" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="390.2" y="208.8" width="8.0" height="125.0" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="401.2" y="204.6" width="8.0" height="129.2" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="412.2" y="200.6" width="8.0" height="133.2" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="423.2" y="196.6" width="8.0" height="137.2" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="434.2" y="192.8" width="8.0" height="141.0" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="445.3" y="189.1" width="8.0" height="144.7" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="456.3" y="185.5" width="8.0" height="148.3" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="467.3" y="182.0" width="8.0" height="151.8" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="478.3" y="178.6" width="8.0" height="155.2" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="489.4" y="175.5" width="8.0" height="158.3" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="500.4" y="172.6" width="8.0" height="161.2" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="511.4" y="170.0" width="8.0" height="163.8" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="522.4" y="167.3" width="8.0" height="166.5" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="533.5" y="165.1" width="8.0" height="168.7" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="544.5" y="162.9" width="8.0" height="170.9" rx="2.0" fill="url(#grad-green)"/>
-  <rect x="84.0" y="286.0" width="96.0" height="22.0" rx="11.0" fill="#1c2128" stroke="#58a6ff" stroke-width="1.2"/>
-  <text x="132.0" y="300.8" fill="#58a6ff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="middle">Min 1.08×</text>
-  <rect x="450.0" y="134.9" width="100.0" height="22.0" rx="11.0" fill="#1c2128" stroke="#3fb950" stroke-width="1.2"/>
-  <text x="500.0" y="149.6" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="middle">Max 1.77×</text>
-  <text x="317.0" y="386.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="middle">43 test-backend-ops shapes (decode T=1, chunk T=2..512, scalar &amp; KDA gates)</text>
+  <text x="46.0" y="105.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="start">Recurrent kernel speed relative to baseline</text>
+  <text x="46.0" y="132.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" text-anchor="start">43 of 43 shapes exceeded 1.00×</text>
+  <text x="46.0" y="183.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="28" font-weight="700" text-anchor="start">1.08× to 1.77×</text>
+  <line x1="52.0" y1="266.0" x2="542.0" y2="266.0" stroke="#30363d" stroke-width="2.00"/>
+  <line x1="328.8" y1="207.0" x2="328.8" y2="277.0" stroke="#8b949e" stroke-width="1.00" stroke-dasharray="4 4"/>
+  <text x="52.0" y="294.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="400" text-anchor="start">0</text>
+  <text x="328.8" y="294.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="400" text-anchor="end">1.00×</text>
+  <line x1="351.0" y1="242.0" x2="542.0" y2="242.0" stroke="#bc8cff" stroke-width="6.00"/>
+  <line x1="351.0" y1="230.0" x2="351.0" y2="254.0" stroke="#bc8cff" stroke-width="3.00"/>
+  <line x1="542.0" y1="230.0" x2="542.0" y2="254.0" stroke="#bc8cff" stroke-width="3.00"/>
+  <text x="46.0" y="346.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="600" text-anchor="start">Only the reported range and win count are available.</text>
+  <text x="46.0" y="370.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" text-anchor="start">Individual shape results have no source in this bundle.</text>
   <rect x="590.0" y="72.0" width="306.0" height="334.0" rx="10.0" fill="#161b22" stroke="#30363d" stroke-width="1.0"/>
-  <text x="608.0" y="98.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" text-anchor="start">Write-Free Speculative GDN</text>
+  <text x="608.0" y="98.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" text-anchor="start">Archived rollback comparison</text>
   <text x="608.0" y="115.0" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="400" text-anchor="start">32 Heads × 128 × 128 Tree Verify</text>
   <text x="608.0" y="149.0" fill="#e6edf3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" font-weight="600" text-anchor="start">Naive Full-State Clone</text>
   <rect x="608.0" y="155.0" width="20.5" height="18.0" rx="4.0" fill="url(#grad-red)"/>
@@ -90,7 +42,7 @@
   <text x="620.0" y="310.0" fill="#bc8cff" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="14" font-weight="700" text-anchor="start">64× Smaller Rollback State</text>
   <text x="620.0" y="332.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="400" text-anchor="start">Full clone:  8.0–12.0 MiB / layer</text>
   <text x="620.0" y="351.0" fill="#3fb950" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" text-anchor="start">Factor ring: 128–192 KiB / layer</text>
-  <text x="620.0" y="372.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="400" text-anchor="start">0 state writes on rejected branches!</text>
-  <text x="26.0" y="436.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Qwen3.5 / Qwen4 Gated DeltaNet recurrence: 64 KiB FP32 / 32 KiB FP16 per head stays inside 2 MiB P-core L2</text>
+  <text x="620.0" y="372.0" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="400" text-anchor="start">Rejected branches skip writes</text>
+  <text x="26.0" y="436.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="start">Kernel comparisons only. End-to-end throughput requires a separate test.</text>
   <text x="894.0" y="436.0" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="400" text-anchor="end">UsualKettle v1.0 · TrueLine</text>
 </svg>

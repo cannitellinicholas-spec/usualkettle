@@ -617,6 +617,8 @@ class BackendSlot:
         # Concurrency & circuit breaker state
         self.active_requests: int = 0
         self.external_busy: bool = False
+        self.drain_pending = False
+        self.drain_idle_samples = 0
         self.native_model_id: str = "default"
         self.circuit_state: CircuitState = CircuitState.CLOSED
         self.consec_failures: int = 0
@@ -822,6 +824,7 @@ class GovernorConfig:
     recovery_clean_samples: int = 3
     enforce_observed_linux_slots: bool = True
     check_slot_occupancy: bool = True
+    strict_sidecar_contract: bool = False
 
 
 def _max_non_fmt_char_run(text: str) -> Tuple[int, str]:
@@ -882,7 +885,138 @@ def _check_sidecar_output_guard(content_txt: str, expects_json: bool) -> str:
     return ""
 
 
-def _validate_sidecar(raw: bytes, body: dict, stream: bool) -> str:
+# Optional UK-233 / UK-236 request contract. No remote references or tool execution.
+def _contract_type(value: Any) -> str:
+    return {dict: "object", list: "array", str: "string", bool: "boolean",
+            int: "integer", float: "number", type(None): "null"}[type(value)]
+
+
+class _SidecarContract:
+    """Compile a bounded subset of JSON Schema once, before dispatch."""
+
+    def __init__(self, request: dict):
+        self.remaining = 1024
+        self.tools = {}
+        self.reply = None
+        self.parallel = request.get("parallel_tool_calls", True)
+        if type(self.parallel) is not bool or "functions" in request or "function_call" in request:
+            raise ValueError("unsupported_tool_settings")
+        tools = request.get("tools", [])
+        if not isinstance(tools, list) or len(tools) > 128:
+            raise ValueError("invalid_tool_list")
+        for tool in tools:
+            if not isinstance(tool, dict) or tool.get("type") != "function":
+                raise ValueError("unsupported_tool_type")
+            fn = tool.get("function")
+            if not isinstance(fn, dict):
+                raise ValueError("invalid_tool_definition")
+            name = fn.get("name")
+            if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name) or name in self.tools:
+                raise ValueError("invalid_tool_name")
+            # OpenAI function definitions without parameters describe a no-argument tool.
+            schema = fn.get("parameters", {"type": "object", "additionalProperties": False})
+            if not isinstance(schema, dict) or schema.get("type") != "object":
+                raise ValueError("invalid_tool_parameters")
+            self.tools[name] = self._compile(schema)
+
+        choice = request.get("tool_choice", "auto" if self.tools else "none")
+        self.forced = None
+        if isinstance(choice, dict):
+            fn = choice.get("function")
+            if choice.get("type") != "function" or not isinstance(fn, dict):
+                raise ValueError("unsupported_tool_choice")
+            self.forced = fn.get("name")
+            if not isinstance(self.forced, str) or self.forced not in self.tools:
+                raise ValueError("undeclared_tool_choice")
+            choice = "required"
+        if choice not in ("none", "required", "auto") or (choice == "required" and not self.tools):
+            raise ValueError("invalid_tool_choice")
+        self.choice = choice
+
+        fmt = request.get("response_format", {"type": "text"})
+        if not isinstance(fmt, dict) or fmt.get("type") not in ("text", "json_schema", "json_object"):
+            raise ValueError("unsupported_response_format")
+        if fmt["type"] == "json_schema":
+            spec = fmt.get("json_schema")
+            if not isinstance(spec, dict) or "schema" not in spec:
+                raise ValueError("missing_response_schema")
+            self.reply = self._compile(spec["schema"])
+
+    def _compile(self, schema: dict, depth: int = 0):
+        self.remaining -= 1
+        if self.remaining < 0 or depth > 16 or not isinstance(schema, dict):
+            raise ValueError("contract_complexity")
+        kind = schema.get("type")
+        keys = {"type", "description", "title", "enum", "const"}
+        if kind == "object":
+            keys.update(("properties", "required", "additionalProperties"))
+        elif kind == "array":
+            keys.update(("items", "minItems", "maxItems"))
+        elif kind not in ("boolean", "integer", "number", "string", "null"):
+            raise ValueError("unsupported_schema_type")
+        if schema.keys() - keys:
+            raise ValueError("unsupported_schema_keyword")
+
+        def typed(value):
+            actual = _contract_type(value)
+            return actual == kind or (kind == "number" and actual == "integer")
+
+        allowed = schema.get("enum", [])
+        if "enum" in schema or "const" in schema:
+            if "const" in schema:
+                if "enum" in schema:
+                    raise ValueError("unsupported_enum_and_const")
+                allowed = [schema["const"]]
+            if (kind in ("object", "array") or not isinstance(allowed, list)
+                    or not 1 <= len(allowed) <= 256 or not all(map(typed, allowed))):
+                raise ValueError("invalid_contract_enum")
+            allowed = frozenset(allowed)
+
+        if kind == "array":
+            lo, hi = schema.get("minItems", 0), schema.get("maxItems", MAX_GUARDED_BYTES)
+            if type(lo) is not int or type(hi) is not int or not 0 <= lo <= hi:
+                raise ValueError("invalid_array_bounds")
+            item = self._compile(schema.get("items"), depth + 1)
+            return lambda v: typed(v) and lo <= len(v) <= hi and all(map(item, v))
+
+        if kind == "object":
+            props = schema.get("properties", {})
+            required = schema.get("required", [])
+            extra = schema.get("additionalProperties", True)
+            if (not isinstance(props, dict) or type(extra) is not bool or not isinstance(required, list)
+                    or not all(isinstance(key, str) and key in props for key in required)
+                    or len(set(required)) != len(required)):
+                raise ValueError("invalid_object_schema")
+            fields = {k: self._compile(sub, depth + 1) for k, sub in props.items()}
+            return lambda v: (typed(v) and all(key in v for key in required)
+                              and all(fields[key](x) if key in fields else extra for key, x in v.items()))
+        return lambda v: typed(v) and (not allowed or v in allowed)
+
+    def check(self, content: str, calls: dict) -> str:
+        if not calls:
+            if self.choice == "required":
+                return "required_tool_missing"
+            if self.reply is not None and not self.reply(_strict_json(content)):
+                return "response_schema_mismatch"
+            return ""
+        if self.choice == "none" or (not self.parallel and len(calls) > 1):
+            return "unexpected_tool_calls"
+        ids = set()
+        for call in calls.values():
+            name = "".join(call["name"])
+            ident = "".join(call["id"])
+            if not ident.strip() or ident in ids:
+                return "invalid_tool_call_id"
+            ids.add(ident)
+            if name not in self.tools or (self.forced is not None and name != self.forced):
+                return "undeclared_or_disallowed_tool"
+            if not self.tools[name](_strict_json("".join(call["arguments"]))):
+                return "tool_schema_mismatch"
+        return ""
+
+
+def _validate_sidecar(raw: bytes, body: dict, stream: bool,
+                      contract: Optional[_SidecarContract] = None) -> str:
     """Validate OpenAI chat envelopes and tool arguments, never their truth."""
     if len(raw) > MAX_GUARDED_BYTES:
         return "sidecar_response_too_large"
@@ -951,7 +1085,11 @@ def _validate_sidecar(raw: bytes, body: dict, stream: bool) -> str:
                     if type(tool_id) is not int or tool_id < 0 or call.get("type", "function") != "function":
                         return "invalid_tool_index"
                     fn = call["function"]
-                    tool = state["tools"].setdefault(tool_id, dict(name=[], arguments=[]))
+                    tool = state["tools"].setdefault(tool_id, dict(name=[], arguments=[], id=[]))
+                    if contract is not None and "id" in call:
+                        if not isinstance(call["id"], str):
+                            return "invalid_tool_call_id"
+                        tool["id"].append(call["id"])
                     for key in ("name", "arguments"):
                         val = fn.get(key, "")
                         if not isinstance(val, str):
@@ -990,6 +1128,10 @@ def _validate_sidecar(raw: bytes, body: dict, stream: bool) -> str:
                 reason = _check_sidecar_output_guard(args, False)
                 if reason:
                     return reason
+            if contract is not None:
+                reason = contract.check(content, tools)
+                if reason:
+                    return reason
     except (ValueError, RecursionError, AttributeError, TypeError, KeyError):
         return "malformed_sidecar_envelope"
     return ""
@@ -1007,6 +1149,8 @@ class KettleRouterCore:
         self.enable_mesh = enable_mesh
         self.sensors = HardwareSensors()
 
+        if self.cfg.strict_sidecar_contract:
+            self.cfg.enable_sidecar_output_guard = True
         if gov_cfg.strict_coexistence:
             if not all(math.isfinite(v) and v >= 0 for v in (
                 self.cfg.max_gpu_slowdown_pct, self.cfg.host_thermal_limit_c,
@@ -1492,9 +1636,11 @@ class KettleRouterCore:
         with self._eval_lock:
             # An observation cannot reserve other clients. Conservatively charge
             # our own in-flight work too, including requests just being submitted.
-            capacity = self._available_slots(slot) if self.cfg.check_slot_occupancy else slot.max_conc
+            with slot.lock:
+                waiting = slot.drain_pending
+            capacity = self._available_slots(slot) if self.cfg.check_slot_occupancy or waiting else slot.max_conc
             now = time.monotonic()
-            if force_fresh_eval or self._last_eval_ts < 0.0 or (now - self._last_eval_ts) > self.cfg.telemetry_max_age_s:
+            if waiting or force_fresh_eval or self._last_eval_ts < 0.0 or (now - self._last_eval_ts) > self.cfg.telemetry_max_age_s:
                 try:
                     self._evaluate_governor_step_locked()
                 except (OSError, ValueError, TypeError, OverflowError, RuntimeError):
@@ -1507,6 +1653,16 @@ class KettleRouterCore:
                     self.state_reason = "sensor_read_failed"
                     return False
             with slot.lock:
+                if slot.drain_pending:
+                    # A client disconnect alone proves nothing about backend work.
+                    if not waiting or slot.active_requests or capacity != slot.max_conc:
+                        slot.drain_idle_samples = 0
+                        return False
+                    slot.drain_idle_samples += 1
+                    if slot.drain_idle_samples < 2:
+                        return False
+                    slot.drain_pending = False
+                    slot.drain_idle_samples = 0
                 if slot.active_requests >= capacity or slot.circuit_state != CircuitState.CLOSED:
                     return False
                 if slot.slot_id == "gpu-local" and self.host_hard_lockout:
@@ -1684,6 +1840,7 @@ class KettleRouterCore:
             if not self.try_acquire_slot(target, force_fresh_eval=True,
                                          prompt_tokens=classify_chat_request(review_payload)[1]):
                 return
+            active_guard = None
             try:
                 conn = target.pool.acquire(read_timeout_s=30.0)
                 conn.request(
@@ -1692,10 +1849,16 @@ class KettleRouterCore:
                     body=json.dumps(review_payload).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                 )
+                if self.cfg.strict_coexistence and target.slot_id == "cpu-local":
+                    active_guard = ActiveCPUGuard(self, target, conn.sock)
                 resp = conn.getresponse()
                 raw = resp.read(MAX_GUARDED_BYTES + 1)
+                if active_guard and active_guard.stop():
+                    return
                 if resp.status == 200:
-                    if self.cfg.enable_sidecar_output_guard and _validate_sidecar(raw, review_payload, False):
+                    if self.cfg.enable_sidecar_output_guard and _validate_sidecar(
+                            raw, review_payload, False,
+                            _SidecarContract(review_payload) if self.cfg.strict_sidecar_contract else None):
                         target.record_failure()
                         return
                     j = json.loads(raw.decode("utf-8", errors="ignore"))
@@ -1709,6 +1872,8 @@ class KettleRouterCore:
             except Exception:
                 pass
             finally:
+                if active_guard:
+                    active_guard.stop()
                 with target.lock:
                     target.active_requests -= 1
                 if conn is not None:
@@ -1728,6 +1893,57 @@ class ThreadingKettleHTTPServer(http.server.ThreadingHTTPServer):
     def __init__(self, server_address: Tuple[str, int], router: KettleRouterCore) -> None:
         super().__init__(server_address, KettleRequestHandler)
         self.router = router
+
+
+class ActiveCPUGuard:
+    """Interrupt only the owned upstream socket. Re-admit after observed idle."""
+    def __init__(self, router, slot, sock):
+        self.router, self.slot, self.sock = router, slot, sock
+        self.stopped = threading.Event()
+        self.tripped = threading.Event()
+        self.worker = threading.Thread(target=self._watch, daemon=True)
+        self.worker.start()
+
+    def stop(self):
+        self.stopped.set()
+        self.worker.join()
+        return self.tripped.is_set()
+
+    def _watch(self):
+        cfg = self.router.cfg
+        limit = min(cfg.host_thermal_limit_c, cfg.thermal_shed_c)
+        while not self.stopped.wait(0.1):
+            try:
+                reading = self.router.sensors.read_cpu_temp_c()
+                ok = math.isfinite(reading) and 10.0 <= reading < limit
+            except Exception:
+                ok = False
+            if self.stopped.is_set():
+                return
+            if ok:
+                continue
+            self.tripped.set()
+            try:
+                self.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            # Admission and the governor share lock order. Keep the slot charged
+            # until this thread joins, even if shutdown immediately interrupts read.
+            with self.router._eval_lock:
+                with self.slot.lock:
+                    self.slot.drain_pending = True
+                    self.slot.drain_idle_samples = 0
+                with self.router._lock:
+                    self.router.thermal_lockout_active = True
+                    self.router.host_hard_lockout = True
+                    self.router.state = GovernorState.SHED_TO_GPU
+                    self.router.state_reason = "active_cpu_thermal_abort"
+                    self.router._last_eval_ts = -1e9
+                    self.router._last_breach_ts = time.monotonic()
+                    self.router._ever_breached = True
+                    self.router._clean_recovery_streak = 0
+                    self.router._state_epoch += 1
+            return
 
 
 class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
@@ -1893,6 +2109,15 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
         is_stream = bool(body.get("stream", False))
         chain, task_cls, route_reason = router.build_candidate_chain(body, self.headers)
 
+        contract = None
+        if router.cfg.strict_sidecar_contract and any(slot.bus == "cpu" for slot in chain):
+            try:
+                contract = _SidecarContract(body)
+            except ValueError as exc:
+                self._send_json(400, {"error": {"type": "unsupported_sidecar_contract",
+                                               "message": str(exc)}})
+                return
+
         attempted_slots: List[str] = []
         last_err = "no_slots_configured"
 
@@ -1919,6 +2144,7 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
             committed = False
             conn: Optional[http.client.HTTPConnection] = None
             t_req = time.perf_counter()
+            active_guard = None
             try:
                 # Try up to 2 attempts on same slot in case an idle keep-alive socket closed cleanly
                 resp: Optional[http.client.HTTPResponse] = None
@@ -1931,6 +2157,8 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                             body=encoded,
                             headers={"Content-Type": "application/json", "Accept": "text/event-stream" if is_stream else "application/json"},
                         )
+                        if router.cfg.strict_coexistence and slot.slot_id == "cpu-local":
+                            active_guard = ActiveCPUGuard(router, slot, conn.sock)
                         resp = conn.getresponse()
                         break
                     except (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError):
@@ -1940,6 +2168,10 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                             except Exception:
                                 pass
                             conn = None
+                        if active_guard:
+                            if active_guard.stop():
+                                raise
+                            active_guard = None
                         if sock_try == 1:
                             raise
 
@@ -1966,6 +2198,8 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                 if resp.status >= 400 or (router.cfg.enable_sidecar_output_guard and slot.bus == "cpu"):
                     expected_length = getattr(resp, "length", None)
                     raw = resp.read(MAX_GUARDED_BYTES + 1)
+                    if active_guard and active_guard.stop():
+                        raise RuntimeError("local CPU thermal abort")
                     # Never return an unread or over-limit socket to the pool.
                     conn.close()
                     conn = None
@@ -1975,7 +2209,7 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                     elif expected_length is not None and len(raw) != expected_length:
                         rejected = "truncated_response"
                     elif resp.status < 400:
-                        rejected = _validate_sidecar(raw, body, is_stream)
+                        rejected = _validate_sidecar(raw, body, is_stream, contract)
                     committed = True
                     if rejected:
                         slot.record_failure()
@@ -1989,7 +2223,7 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                         slot.record_success(None, [], None, False, 0)
                         router.remember_affinity(body, self.headers, slot.slot_id)
                         router.req_counts[(slot.slot_id, task_cls.value, "ok_guarded")] += 1
-                        meta_headers["X-Kettle-Quality-Guard"] = "syntax-only"
+                        meta_headers["X-Kettle-Quality-Guard"] = "contract" if contract is not None else "syntax-only"
                     self.send_response(resp.status)
                     media = "text/event-stream" if is_stream and resp.status < 400 else "application/json"
                     self.send_header("Content-Type", media + "; charset=utf-8")
@@ -2032,6 +2266,14 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                 return
 
             except Exception as exc:
+                if active_guard and active_guard.stop():
+                    if conn is not None:
+                        conn.close()
+                    slot.record_failure()
+                    router.req_counts[(slot.slot_id, task_cls.value, "thermal_abort")] += 1
+                    self._send_json(503, {"error": {"type": "thermal_abort",
+                        "message": "Upstream disconnected. Backend drain pending."}})
+                    return
                 last_err = type(exc).__name__
                 slot.record_failure()
                 router.req_counts[(slot.slot_id, task_cls.value, "failover_err")] += 1
@@ -2047,6 +2289,8 @@ class KettleRequestHandler(http.server.BaseHTTPRequestHandler):
                     return
                 continue
             finally:
+                if active_guard:
+                    active_guard.stop()
                 with slot.lock:
                     slot.active_requests = max(0, slot.active_requests - 1)
 
@@ -2511,6 +2755,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--thermal-lockout-file", default="", help="Read-only thermal lockout sentinel path")
     ap.add_argument("--enable-sidecar-output-guard", action="store_true", help="Buffer and check CPU JSON and SSE responses before forwarding")
 
+    ap.add_argument("--strict-sidecar-contract", action="store_true",
+                    help="Also check declared tools and supported response schemas on buffered CPU replies")
+
     # OpenCode emitter
     ap.add_argument("--emit-opencode", metavar="OUT_PATH", default="", help="Write opencode.json ('-' for stdout)")
     ap.add_argument("--opencode-legacy-key", action="store_true", help="Use legacy 'agent' key instead of 'agents'")
@@ -2563,6 +2810,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         host_thermal_limit_c=host_limit,
         thermal_lockout_file=lockout_path,
         enable_sidecar_output_guard=args.enable_sidecar_output_guard or args.strict_coexistence,
+        strict_sidecar_contract=args.strict_sidecar_contract,
     )
     slots = build_slots_from_args(args, toml_cfg)
     router = KettleRouterCore(slots=slots, gov_cfg=gov_cfg, enable_mesh=args.enable_tailnet_mesh)

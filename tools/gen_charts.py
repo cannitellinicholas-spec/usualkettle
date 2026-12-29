@@ -4,13 +4,13 @@
 Outputs 4 standalone SVGs (sanitizer-safe: no <script>, no <foreignObject>, no external fonts):
   1. roofline_3host.svg   — 3-Host DDR4 TrueLine Roofline & 2020 iMac Flex-Mode Discovery
   2. cold_moe_ring.svg    — DRAM-Cold 128-Expert MoE Ring (zero L2/L3 reuse) & 28/28 GFNI+VNNI Wins
-  3. gdn_43_speedups.svg  — GATED_DELTA_NET 43/43 Wins (1.08x–1.77x) & Write-Free Speculative Rollback
+  3. gdn_43_speedups.svg  — Gated DeltaNet range and rollback summary
   4. dualbus_pareto.svg   — 93%-Overlap SSE Dual-Bus Coexistence Pareto (P7 + 4P Net-Positive on Dense 7B)
 
 Usage:
   python3 tools/gen_charts.py --out-dir docs/charts
   python3 tools/gen_charts.py --report-json report.json --out-dir docs/charts
-  python3 tools/gen_charts.py --dump-default-json docs/charts/v1_verified_data.json
+  python3 tools/gen_charts.py --dump-default-json docs/charts/v1_launch_data.json
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import argparse
 import copy
 import html
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -51,21 +52,6 @@ PALETTE = {
     "red": "#f85149",
     "red_dark": "#da3633",
 }
-
-
-def _generate_gdn_curve_43(lo: float = 1.08, hi: float = 1.77) -> List[float]:
-    """Deterministic 43-point sorted profile anchored strictly at verified min=1.08x and max=1.77x."""
-    pts: List[float] = []
-    n = 43
-    for i in range(n):
-        t = i / float(n - 1)
-        # Smooth S-curve across decode (T=1), short chunk (T=2..16), and head-major prefill regimes
-        shaped = 0.55 * t + 0.45 * (t * t * (3.0 - 2.0 * t))
-        val = round(lo + (hi - lo) * shaped, 3)
-        pts.append(val)
-    pts[0] = lo
-    pts[-1] = hi
-    return pts
 
 
 DEFAULT_LAUNCH_DATA: Dict[str, Any] = {
@@ -158,7 +144,6 @@ DEFAULT_LAUNCH_DATA: Dict[str, Any] = {
         "total": 43,
         "min_speedup": 1.08,
         "max_speedup": 1.77,
-        "shape_speedups": _generate_gdn_curve_43(1.08, 1.77),
         "write_free_b4_speedup": 6.91,
         "write_free_b6_speedup": 7.84,
         "size_reduction_x": 64,
@@ -496,70 +481,75 @@ def render_cold_moe_ring(data: Dict[str, Any]) -> str:
     return svg.render()
 
 
+def _gdn_summary(gdn: Dict[str, Any]):
+    """Keep v1 aggregate data separate from explicitly sourced observations."""
+    def ratio(value: Any) -> float:
+        if (type(value) not in (int, float) or not 0 < value <= 1e6
+                or not math.isfinite(value)):
+            raise ValueError("Expected a finite positive speed ratio up to 1e6")
+        return float(value)
+
+    source = gdn.get("shape_source")
+    if source is not None:
+        if not isinstance(source, str) or not source.strip() or len(source) > 55 or not source.isprintable():
+            raise ValueError("Supply a short printable source label")
+        samples = gdn.get("shape_speedups")
+        if not isinstance(samples, list) or not 1 <= len(samples) <= 128:
+            raise ValueError("Supply 1 to 128 sourced GDN samples")
+        speeds = sorted(map(ratio, samples))
+        return speeds[0], speeds[-1], sum(x > 1 for x in speeds), len(speeds), speeds
+
+    # Old chart bundles contain a generated 43-element curve. Without provenance
+    # even a plausible list of values must never turn into per-shape observations.
+    low, high = ratio(gdn["min_speedup"]), ratio(gdn["max_speedup"])
+    wins, total = gdn["wins"], gdn["total"]
+    if (type(wins) is not int or type(total) is not int or not 0 <= wins <= total
+            or total == 0 or low > high or (low > 1) != (wins == total)
+            or (high > 1) != (wins > 0) or (total == 1 and low != high)):
+        raise ValueError("Inconsistent GDN aggregate")
+    return low, high, wins, total, []
+
+
 def render_gdn_43_speedups(data: Dict[str, Any]) -> str:
     gdn = data["gdn_43"]
-    speeds: List[float] = [float(v) for v in gdn["shape_speedups"]]
-    svg = SvgDoc(920, 450, "GATED_DELTA_NET 43/43 Wins & Write-Free Speculative Rollback")
+    low, high, wins, total, speeds = _gdn_summary(gdn)
+    svg = SvgDoc(920, 450, "Gated DeltaNet speed range and speculative rollback")
     svg.header(
-        "Hybrid SSM & Gated DeltaNet — 43/43 Kernel Wins + Write-Free Tree Verify",
-        "Algebraic single-store AVX2/FMA recurrence + rank-1 factor ring speculative rollback on raptorlake-ddr4 (i9-13900KF)",
-        f'{gdn["wins"]}/{gdn["total"]} Shapes > 1.00×',
+        "Gated DeltaNet kernel speed and speculative rollback",
+        "Kernel ratios compare the recurrent operation with its reference implementation.",
+        "Supplied samples" if speeds else "Archived summary",
         "purple",
     )
-
-    # Left panel: 43-shape bar chart
     svg.rect(24, 72, 550, 334, PALETTE["card"], rx=10, stroke=PALETTE["border"])
-    svg.text(42, 98, "GATED_DELTA_NET Speedup Across All 43 Backend-Op Shapes", size=14, fill=PALETTE["text"], weight="700")
-    svg.text(
-        42,
-        115,
-        f'Sorted speedup profile vs mainline ggml: {gdn["min_speedup"]:.2f}× floor -> {gdn["max_speedup"]:.2f}× peak (0 regressions)',
-        size=11,
-        fill=PALETTE["muted"],
-    )
+    svg.text(46, 105, "Recurrent kernel speed relative to baseline", size=16, weight="700")
+    svg.text(46, 132, f"{wins} of {total} shapes exceeded 1.00×", size=13, fill=PALETTE["muted"])
+    svg.text(46, 183, f"{low:.3g}× to {high:.3g}×", size=28, weight="700", mono=True)
+    span = max(high, 1.0)
 
-    px0, px1 = 80.0, 554.0
-    py_bot, py_top = 356.0, 134.0
-    y_min, y_max = 0.90, 1.90
+    def gx(value: float) -> float:
+        return 52 + value / span * 490
 
-    def gy(val: float) -> float:
-        clamped = min(y_max, max(y_min, val))
-        return py_bot - ((clamped - y_min) / (y_max - y_min)) * (py_bot - py_top)
-
-    for tick in (1.0, 1.2, 1.4, 1.6, 1.8):
-        ty = gy(tick)
-        is_base = abs(tick - 1.0) < 1e-6
-        svg.line(
-            px0,
-            ty,
-            px1,
-            ty,
-            PALETTE["red"] if is_base else PALETTE["grid"],
-            1.4 if is_base else 1.0,
-            dash="5,3" if is_base else None,
-        )
-        svg.text(px0 - 8, ty + 4, f"{tick:.2f}×", size=10, fill=PALETTE["red"] if is_base else PALETTE["muted"], anchor="end", mono=True)
-
-    n = max(1, len(speeds))
-    pitch = (px1 - px0) / float(n)
-    bar_w = max(4.0, pitch - 3.0)
-    y_base = gy(1.0)
-
-    for i, sp in enumerate(speeds):
-        bx = px0 + i * pitch + 1.5
-        by = gy(sp)
-        bh = max(2.0, y_base - by)
-        fill = "url(#grad-green)" if sp >= 1.40 else "url(#grad-blue)"
-        svg.rect(bx, by, bar_w, bh, fill, rx=2)
-
-    # Min / Max verified callouts
-    svg.badge(px0 + 4, gy(speeds[0]) - 30, 96, 22, f"Min {speeds[0]:.2f}×", "blue")
-    svg.badge(px1 - 104, gy(speeds[-1]) - 28, 100, 22, f"Max {speeds[-1]:.2f}×", "green")
-    svg.text((px0 + px1) / 2.0, 386, "43 test-backend-ops shapes (decode T=1, chunk T=2..512, scalar & KDA gates)", size=10, fill=PALETTE["muted"], anchor="middle", mono=True)
+    svg.line(52, 266, 542, 266, PALETTE["border"], width=2)
+    svg.line(gx(1), 207, gx(1), 277, PALETTE["muted"], dash="4 4")
+    svg.text(52, 294, "0", size=11, mono=True)
+    svg.text(gx(1), 294, "1.00×", size=11, anchor="end", mono=True)
+    svg.line(gx(low), 242, gx(high), 242, PALETTE["purple"], width=6)
+    for edge in (low, high):
+        svg.line(gx(edge), 230, gx(edge), 254, PALETTE["purple"], width=3)
+    if speeds:
+        for speed in speeds:
+            svg.circle(gx(speed), 214, 3, PALETTE["blue"])
+        hint = "Dots show supplied ratios. Equal values overlap."
+        detail = "Source — " + gdn["shape_source"]
+    else:
+        hint = "Only the reported range and win count are available."
+        detail = "Individual shape results have no source in this bundle."
+    svg.text(46, 346, hint, size=13, weight="600")
+    svg.text(46, 370, detail, size=12, fill=PALETTE["muted"])
 
     # Right panel: Write-free speculative GDN rollback
     svg.rect(590, 72, 306, 334, PALETTE["card"], rx=10, stroke=PALETTE["border"])
-    svg.text(608, 98, "Write-Free Speculative GDN", size=14, fill=PALETTE["text"], weight="700")
+    svg.text(608, 98, "Archived rollback comparison", size=14, fill=PALETTE["text"], weight="700")
     svg.text(608, 115, "32 Heads × 128 × 128 Tree Verify", size=11, fill=PALETTE["muted"])
 
     wf_rows = [
@@ -578,9 +568,9 @@ def render_gdn_43_speedups(data: Dict[str, Any]) -> str:
     svg.text(620, 310, f'{gdn["size_reduction_x"]}× Smaller Rollback State', size=14, fill=PALETTE["purple"], weight="700", mono=True)
     svg.text(620, 332, f'Full clone:  {gdn["clone_mib_range"]} / layer', size=11, fill=PALETTE["muted"], mono=True)
     svg.text(620, 351, f'Factor ring: {gdn["ring_kib_range"]} / layer', size=11, fill=PALETTE["green"], weight="700", mono=True)
-    svg.text(620, 372, "0 state writes on rejected branches!", size=11, fill=PALETTE["text"], mono=True)
+    svg.text(620, 372, "Rejected branches skip writes", size=11, fill=PALETTE["text"], mono=True)
 
-    svg.footer("Qwen3.5 / Qwen4 Gated DeltaNet recurrence: 64 KiB FP32 / 32 KiB FP16 per head stays inside 2 MiB P-core L2")
+    svg.footer("Kernel comparisons only. End-to-end throughput requires a separate test.")
     return svg.render()
 
 
@@ -773,7 +763,7 @@ def main() -> int:
     ap.add_argument("--out-dir", default="docs/charts", help="Output directory for generated SVGs")
     ap.add_argument("--report-json", help="Optional report.json (from run_trueline_suite.py) or chart bundle JSON")
     ap.add_argument("--toml", action="append", default=[], help="Optional kettle.toml file(s) to merge into roofline")
-    ap.add_argument("--dump-default-json", help="Write canonical v1.0 verified chart dataset JSON to path")
+    ap.add_argument("--dump-default-json", help="Write historical v1.0 chart inputs to path")
     args = ap.parse_args()
 
     data = copy.deepcopy(DEFAULT_LAUNCH_DATA)

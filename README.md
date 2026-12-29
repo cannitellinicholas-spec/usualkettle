@@ -1,6 +1,6 @@
-# UsualKettle v2.0
+# UsualKettle v2.5
 
-[Release and architecture](docs/RELEASE-2.0.md) · [Build the CPU inference engine](engine/README.md) · [Evaluation](docs/EVALUATION.md)
+[Runtime architecture](docs/RELEASE-2.5.md) · [Build the engine](engine/README.md) · [Linux comparisons](docs/LINUX-2.5.md) · [264 engineering decisions](docs/AGY-264.md)
 
 Earlier benchmarks below describe their original builds.
 

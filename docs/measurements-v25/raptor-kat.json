@@ -1,0 +1,375 @@
+{
+  "model": "kat-coder-v25-mtp-kq3s64.gguf",
+  "model_bytes": 15682082848,
+  "os": "Linux",
+  "architecture": "x86_64",
+  "cpu_set": "0,2,4,6",
+  "order": [
+    [
+      "reference",
+      "v20",
+      "v25",
+      "v25-final"
+    ]
+  ],
+  "rows": [
+    {
+      "avg_ts": 138.417249,
+      "stddev_ts": 3.189639,
+      "samples_ns": [
+        949933676,
+        910961668,
+        914320690
+      ],
+      "samples_ts": [
+        134.746,
+        140.511,
+        139.995
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 15671079424,
+      "model_n_params": 35505251456,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "13th Gen Intel(R) Core(TM) i9-13900KF",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "reference",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 13.075565,
+      "stddev_ts": 0.050058,
+      "samples_ns": [
+        2444337888,
+        2457854710,
+        2439818199
+      ],
+      "samples_ts": [
+        13.0915,
+        13.0195,
+        13.1157
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 15671079424,
+      "model_n_params": 35505251456,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "13th Gen Intel(R) Core(TM) i9-13900KF",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "reference",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 140.571435,
+      "stddev_ts": 1.127578,
+      "samples_ns": [
+        916351121,
+        902422844,
+        913049997
+      ],
+      "samples_ts": [
+        139.684,
+        141.84,
+        140.189
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 15671079424,
+      "model_n_params": 35505251456,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "13th Gen Intel(R) Core(TM) i9-13900KF",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v20",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 13.0954,
+      "stddev_ts": 0.016679,
+      "samples_ns": [
+        2440206933,
+        2446309346,
+        2444309960
+      ],
+      "samples_ts": [
+        13.1136,
+        13.0809,
+        13.0916
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 15671079424,
+      "model_n_params": 35505251456,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "13th Gen Intel(R) Core(TM) i9-13900KF",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v20",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 140.58592,
+      "stddev_ts": 0.822895,
+      "samples_ns": [
+        914510907,
+        904469595,
+        912507440
+      ],
+      "samples_ts": [
+        139.966,
+        141.519,
+        140.273
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 15671079424,
+      "model_n_params": 35505251456,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "13th Gen Intel(R) Core(TM) i9-13900KF",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v25",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 13.086932,
+      "stddev_ts": 0.076375,
+      "samples_ns": [
+        2455588552,
+        2451121832,
+        2429017661
+      ],
+      "samples_ts": [
+        13.0315,
+        13.0552,
+        13.174
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 15671079424,
+      "model_n_params": 35505251456,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "13th Gen Intel(R) Core(TM) i9-13900KF",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v25",
+      "phase": "tg"
+    },
+    {
+      "avg_ts": 139.985,
+      "stddev_ts": 0.957744,
+      "samples_ns": [
+        917494141,
+        907239294,
+        918502902
+      ],
+      "samples_ts": [
+        139.51,
+        141.087,
+        139.357
+      ],
+      "n_prompt": 128,
+      "n_gen": 0,
+      "model_size": 15671079424,
+      "model_n_params": 35505251456,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "13th Gen Intel(R) Core(TM) i9-13900KF",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v25-final",
+      "phase": "pp"
+    },
+    {
+      "avg_ts": 13.087298,
+      "stddev_ts": 0.077314,
+      "samples_ns": [
+        2442543701,
+        2432205345,
+        2460778550
+      ],
+      "samples_ts": [
+        13.1011,
+        13.1568,
+        13.004
+      ],
+      "n_prompt": 0,
+      "n_gen": 32,
+      "model_size": 15671079424,
+      "model_n_params": 35505251456,
+      "n_threads": 4,
+      "n_gpu_layers": 0,
+      "cpu_info": "13th Gen Intel(R) Core(TM) i9-13900KF",
+      "type_k": "q4_0",
+      "type_v": "q4_0",
+      "block": 0,
+      "binary": "v25-final",
+      "phase": "tg"
+    }
+  ],
+  "flags": [
+    "-ngl",
+    "0",
+    "-t",
+    "4",
+    "--poll",
+    "0",
+    "-fa",
+    "on",
+    "-ctk",
+    "q4_0",
+    "-ctv",
+    "q4_0",
+    "-p",
+    "128",
+    "-n",
+    "32",
+    "-r",
+    "3",
+    "-o",
+    "json"
+  ],
+  "mode": "CPU, backend benchmark, no server, no head extension, no speculation",
+  "ssm_gate_directory": {
+    "KQ3S_64": 60
+  },
+  "isolated_repack": [
+    {
+      "byte_exact_cases": 1092,
+      "verified_bytes": 4492384,
+      "invalid_rows_rejected": true
+    },
+    {
+      "rows": 4096,
+      "width": 512,
+      "bytes": 851968,
+      "pairs": 12,
+      "base_ms": 7.181912,
+      "fast_ms": 0.046282,
+      "fast_GBps": 18.4084,
+      "median_speedup": 155.8144,
+      "wins": 12,
+      "ratios": [
+        155.1372,
+        157.4934,
+        138.5103,
+        156.7687,
+        154.7302,
+        158.9834,
+        143.9791,
+        150.1725,
+        156.4916,
+        157.6276,
+        152.1322,
+        156.9876
+      ]
+    },
+    {
+      "rows": 4096,
+      "width": 2048,
+      "bytes": 3407872,
+      "pairs": 12,
+      "base_ms": 28.767227,
+      "fast_ms": 0.199376,
+      "fast_GBps": 17.0927,
+      "median_speedup": 144.3458,
+      "wins": 12,
+      "ratios": [
+        143.8908,
+        144.8008,
+        143.5264,
+        145.2535,
+        143.6743,
+        145.0418,
+        145.1461,
+        135.5524,
+        145.8618,
+        140.4293,
+        145.3159,
+        143.7435
+      ]
+    },
+    {
+      "rows": 32768,
+      "width": 2048,
+      "bytes": 27262976,
+      "pairs": 6,
+      "base_ms": 230.217065,
+      "fast_ms": 2.252236,
+      "fast_GBps": 12.1048,
+      "median_speedup": 102.1218,
+      "wins": 6,
+      "ratios": [
+        65.9706,
+        69.0562,
+        101.1631,
+        105.1741,
+        106.0148,
+        103.0806
+      ]
+    }
+  ],
+  "command_wall_seconds": [
+    {
+      "block": 0,
+      "binary": "reference",
+      "elapsed": 141.34
+    },
+    {
+      "block": 0,
+      "binary": "v20",
+      "elapsed": 131.74
+    },
+    {
+      "block": 0,
+      "binary": "v25",
+      "elapsed": 132.92
+    },
+    {
+      "block": 0,
+      "binary": "v25-final",
+      "elapsed": 30.84
+    }
+  ],
+  "telemetry": {
+    "bench-kat": {
+      "peak_cpu": 71.0,
+      "min_available_mib": 11499.0,
+      "samples": 807
+    },
+    "bench-pack": {
+      "peak_cpu": 69.0,
+      "min_available_mib": 11493.0,
+      "samples": 79
+    }
+  },
+  "median_of_mean_ts": {
+    "pp": {
+      "reference": 138.417249,
+      "v20": 140.571435,
+      "v25": 140.58592,
+      "v25-final": 139.985
+    },
+    "tg": {
+      "reference": 13.075565,
+      "v20": 13.0954,
+      "v25": 13.086932,
+      "v25-final": 13.087298
+    }
+  }
+}

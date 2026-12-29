@@ -43,7 +43,7 @@ except ImportError:
 # Constants & ABI Definitions
 # ---------------------------------------------------------------------------
 
-VERSION = "2.0.0"
+VERSION = "2.5.0"
 KETTLE_SHM_PATH = "/dev/shm/kettle_gpu_gate_v1"
 KETTLE_SHM_MAGIC = 0x4B4554544C474154  # "KETTLGAT" (include/kettle/gpu_quiet_gate.hpp)
 KETTLE_SHM_SIZE = 256

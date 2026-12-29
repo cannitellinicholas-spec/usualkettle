@@ -1,0 +1,265 @@
+id,idea,reviewed,review_group,grok_artifact,artifact_file,engineering_disposition,basis,next_proof
+UK-001,KQ3 block 32,yes,final_50,no_item_patch,,reject,Legacy layout costs 4 bits per weight.,Beat the deployed 3.25-bit format at equal quality.
+UK-002,KQ2 block 32,yes,final_50,no_item_patch,,reject,Legacy scale overhead pushes storage to 3 bits per weight.,Show a quality advantage over later two-bit layouts.
+UK-003,KQ3 64 asymmetric,yes,batch_4,no_item_patch,,reject,Extra minimum costs 0.25 bits per weight.,Quantify any compensating accuracy gain.
+UK-004,KQ3 128 asymmetric,yes,batch_4,no_item_patch,,reject,Equal storage with coarser scale groups.,Beat symmetric groups on real coding weights.
+UK-005,KQ3S 64 symmetric,yes,batch_3,no_item_patch,,existing,Already used for the GFNI host body.,Test quality and throughput separately on AVX2.
+UK-006,KQ3C 64 companding,yes,batch_1,no_item_patch,,open,Same 26 bytes per 64 weights as KQ3S.,Measure coding quality on a matched quantization.
+UK-007,KQ3 integer scales,yes,batch_1,no_item_patch,,reject,More bytes than KQ3S at target widths.,Show a decode win after scaling cost.
+UK-008,KQ3 tiled subscales,yes,batch_1,no_item_patch,,open,No material size reduction at target widths.,Compare exact packed size and perplexity.
+UK-009,Kurtotic GFNI codebook,yes,batch_4,no_item_patch,,reject,Lost to uniform levels in prior evaluation.,Demonstrate a different distribution on real weights.
+UK-010,Four-operation affine codebook,yes,batch_2,no_item_patch,,reject,A lower-cost companded path exists.,Compare with the three-operation path.
+UK-011,KQ2 128 unrotated,yes,batch_4,no_item_patch,,reject,Historical quality collapsed.,Isolate the rotated option under UK-013.
+UK-012,KQ2 Lloyd-Max levels,yes,batch_2,no_item_patch,,reject,Changing levels alone lacks model evidence.,Test independently of rotation.
+UK-013,KQ2 128 with WHT,yes,final_50,no_item_patch,,open,No rotated model comparison is recorded.,Measure perplexity and coding accuracy with rotation alone.
+UK-014,KQ2 64 unrotated,yes,batch_2,no_item_patch,,existing,Tail layout addresses other model widths.,Check tail widths before enabling it for another model.
+UK-015,KQ2 tiled subscales,yes,batch_1,no_item_patch,,hold,Smaller weight traffic depends on acceptable quality.,Verify quality before optimizing the tile.
+UK-016,Two-bit and three-bit mix,yes,batch_1,no_item_patch,,open,Weight savings depend on a usable mix.,Test a fixed allocation against the three-bit baseline.
+UK-017,E8 128 lattice,yes,batch_1,no_item_patch,,existing,The output head already has this codec.,Evaluate body and head separately by ISA.
+UK-018,E8 64 lattice,yes,batch_2,no_item_patch,,reject,Current model does not require this tail path.,Show an eligible width and equal-quality throughput.
+UK-019,E8 vector quantizer,yes,batch_2,no_item_patch,,existing,Polishing already exists in the quantizer.,Check quantization time and output quality separately.
+UK-020,TC64 three-bit trellis,yes,batch_3,no_item_patch,,reject,Decode cost exceeded the target on hardware.,Beat current decode time at equal quality.
+UK-021,KGT2 trellis,yes,final_50,no_item_patch,,open,Only synthetic noise results are available.,Build a real-weight codec and measure model quality.
+UK-022,Leech lattice,yes,batch_2,no_item_patch,,reject,The expected noise advantage did not hold.,Replicate against a rate-matched reference.
+UK-023,Four-dimensional residual VQ,yes,batch_2,no_item_patch,,reject,Recomputed signal quality misses the target.,Verify residual reconstruction on real blocks.
+UK-024,Two-dimensional VQ,yes,batch_4,no_item_patch,,reject,Later layouts superseded this design.,Compare against current vector and scalar formats.
+UK-025,D4 lattice,yes,batch_1,no_item_patch,,reject,No clear noise advantage over E8 at the same rate.,Demonstrate lower distortion at equal cost.
+UK-026,D4 half-space,yes,batch_4,no_item_patch,,hold,Sub-two-bit quality is unresolved.,Pass real coding tasks before optimizing.
+UK-027,A2 hexagonal lattice,yes,final_50,no_item_patch,,open,A design exists without a deployed type.,Test the codec on representative weights.
+UK-028,Shared lattice dictionary,yes,batch_2,no_item_patch,,reject,Synthetic quality trails three-bit formats.,Demonstrate rate-matched quality on real blocks.
+UK-029,Packed ternary weights,yes,batch_3,no_item_patch,,reject,Post-training ternary quality collapsed.,Reconsider with a natively trained model.
+UK-030,TC64 ternary trellis,yes,batch_3,no_item_patch,,hold,Model quality at this rate is unknown.,Establish a viable ternary checkpoint.
+UK-031,Sparse outlier split,yes,batch_2,no_item_patch,,hold,Needs a qualifying low-bit bulk codec.,Measure outlier overhead and held-out loss.
+UK-032,GFNI two-dimensional lookup,yes,batch_1,no_item_patch,,hold,Real model quality and traffic are unknown.,Measure lookup cost and actual quality.
+UK-033,GFNI ternary lookup,yes,batch_4,no_item_patch,,outside,Requires a compatible native ternary model.,Check model and ISA eligibility first.
+UK-034,GFNI three-bit lookup,yes,batch_2,no_item_patch,,hold,Source was incomplete and ISA coverage differs.,Recover a reproducible implementation and test both paths.
+UK-035,KQ3S rotation,yes,additional_checks,fork_patch,UK-035-ggml-quants.c.patch,partial,Encoding and activation paths exist behind a switch.,Require matched rotated weights and dense parity before activation.
+UK-036,Importance-weighted KQ3S fitting,yes,batch_1,no_item_patch,,open,No weighted full-model comparison exists.,Use fixed calibration inputs and held-out quality.
+UK-037,Mixed Fisher rotation,yes,final_50,no_item_patch,,open,Several untested transforms are bundled.,"Isolate permutation, weighting and solver effects."
+UK-038,TrueLine bit allocation,yes,batch_1,no_item_patch,,open,Existing plans use different models.,Feed current shapes and measured distortion into the solver.
+UK-039,Prefix compression,yes,batch_4,no_item_patch,,reject,Projected gains omit expansion in the hot loop.,Measure integrated decode and memory traffic.
+UK-040,In-memory entropy coding,yes,batch_4,no_item_patch,,reject,Decode cycles exceed the budget.,Benchmark complete blocks with expansion included.
+UK-041,Shared expert dictionary,yes,batch_4,no_item_patch,,reject,Tiny quality gain came from another model.,Compare matched routed expert blocks.
+UK-042,KQ4 lookup kernel,yes,batch_4,no_item_patch,,outside,No deployed body uses this custom format.,Confirm the model contains matching tensors.
+UK-043,Low-rank residual correction,yes,batch_4,no_item_patch,,reject,Prior latency cost outweighed quality gain.,Demonstrate lower total cost at fixed quality.
+UK-044,Adaptive rounding,yes,batch_1,prototype_or_tool,yaqa_round.py,partial,Synthetic sketch fell back to nearest rounding.,Require held-out quality improvement over baseline rounding.
+UK-045,Sensitivity-aware bit allocation,yes,batch_1,no_item_patch,,hold,Published evidence is from another backend.,Fit a calibration budget for the CPU model.
+UK-046,Gradient-based allocation,yes,batch_1,no_item_patch,,open,A scoring rule needs a mixed-bit allocator.,Compare against frequency allocation on the same tensors.
+UK-047,Preserve recurrent gate precision,yes,additional_checks,fork_patch,uk-047-ssm-f32-preserve.patch,implemented,Quantizer patch and file auditor exist.,Compare original and rebuilt weights on identical prompts.
+UK-048,Sparse GGUF type IDs,yes,batch_4,no_item_patch,,existing,Type registration already exists.,Round-trip all registered types in the target build.
+UK-049,R8K4 tile interleave,yes,batch_3,no_item_patch,,partial,Standalone path differs from serving dispatch.,Measure serving parity and time against the four-row layout.
+UK-050,Split verification batch eight,yes,batch_4,no_item_patch,,reject,One pass won the prior comparison.,Repeat only after a batch-kernel change.
+UK-051,R4K8 layout,yes,final_50,no_item_patch,,reject,Extra pair addition offsets the layout change.,Show a lower operation count and measured gain.
+UK-052,GFNI E8 decoder,yes,batch_3,no_item_patch,,existing,The head kernel already implements this decoder.,Confirm the intended ISA path executes.
+UK-053,Separate P-core and E-core kernels,yes,batch_2,no_item_patch,,existing,Runtime core-type dispatch exists.,Trace the path used under actual worker affinity.
+UK-054,AVX2 scale hoisting,yes,batch_4,no_item_patch,,existing,Hoist exists for KQ3S.,Check that the selected model uses this format.
+UK-055,AVX2 high-bit unpack,yes,batch_2,no_item_patch,,existing,Prior patch includes unpack and hoist.,Inspect the selected AVX2 implementation.
+UK-056,Q6 eight-row repack,yes,batch_3,no_item_patch,,existing,Repacking exists but the head may bypass it.,Count actual calls by tensor.
+UK-057,Q8 tail padding,yes,batch_3,no_item_patch,,existing,The target traits support padding.,Verify short tails against the scalar reference.
+UK-058,Q4 paired tiles,yes,batch_3,no_item_patch,,partial,Repack parity alone gives no speed result.,Measure batch eight with and without pairing.
+UK-059,Decode-once panels,yes,batch_1,no_item_patch,,existing,Upstream support exists with external timing.,Measure matched prefill on local shapes.
+UK-060,AVX2 tiled K-quants,yes,batch_1,no_item_patch,,existing,Upstream implementation is available.,Compare tiled and vector-dot dispatch on this model.
+UK-061,AVX-VNNI Q4 multiplication,yes,batch_1,no_item_patch,,existing,Upstream timings are hardware-specific.,Measure on an eligible CPU.
+UK-062,KQ3S panel tiling,yes,additional_checks,prototype_or_tool,kettle-kq3s-r8k4.h,partial,A standalone header lacks serving dispatch.,Test ragged batches and verify linked execution.
+UK-063,Packed Q3 four-row kernel,yes,additional_checks,prototype_or_tool,q3k_r4_prototype.hpp,partial,Prototype exists outside the serving call path.,Compare scale decoding with dense Q3 and time real batches.
+UK-064,AVX2 Q3 row repack,yes,batch_2,prototype_or_tool,q3k_r4_prototype.hpp,partial,Shares the prototype with UK-063.,Validate the original layout and avoid double-counting gains.
+UK-065,Alternate row-repacked low-bit types,yes,batch_2,no_item_patch,,hold,Needs a different weight format.,Establish quality and model compatibility first.
+UK-066,IQ trellis layouts,yes,batch_4,no_item_patch,,reject,Decoding cost dominates the AVX2 plan.,Compare complete decode cost with Q3.
+UK-067,Pure AVX2 vector dots,yes,batch_2,no_item_patch,,existing,Relevant traits are already registered.,Exercise exact tail widths and verify dispatch.
+UK-068,Fused RMSNorm and Q8 conversion,yes,batch_1,no_item_patch,,open,Projected traffic reduction is unmeasured.,Check norm parity and prefill batches separately.
+UK-069,Fused nonlinear epilogues,yes,batch_1,no_item_patch,,open,Traffic estimates use another model shape.,Profile activation traffic before a fused rewrite.
+UK-070,Horizontal sums and wide scratch,yes,batch_2,no_item_patch,,hold,Scratch sizes vary by path.,Exercise target widths and tail bounds.
+UK-071,AVX-VNNI intrinsic selection,yes,batch_4,no_item_patch,,existing,Source uses the corrected intrinsic.,Disassemble the final binary for unsupported instructions.
+UK-072,Compiler comparison,yes,batch_2,no_item_patch,,hold,The original comparison lacked a second compiler.,Build matched binaries from a common revision.
+UK-073,Profile-guided optimization,yes,batch_3,no_item_patch,,hold,No front-end bottleneck was established.,Collect representative stalls before relinking.
+UK-074,GFNI unpack shortcut,yes,batch_4,no_item_patch,,outside,The shortcut targets a legacy layout.,Check byte order on the active repacker.
+UK-075,Ternary pairing,yes,final_50,no_item_patch,,reject,No viable pairing was demonstrated.,Show an exact vector construction first.
+UK-076,Bit-sliced activation lookup,yes,batch_3,no_item_patch,,reject,Prior kernels win at target bit rates.,Compare with the current vector decoder.
+UK-077,Q3 activation lookup,yes,batch_2,no_item_patch,,hold,Existing AVX2 dot product remains the baseline.,Include table construction and tail cost.
+UK-078,Online suffix automaton,yes,batch_1,no_item_patch,,existing,Prefix copying already has a drafter.,Count acceptance and verification cost by workload.
+UK-079,Native draft head,yes,batch_2,no_item_patch,,existing,One host already runs this draft mode.,Measure actual acceptance and total wall time.
+UK-080,Adaptive draft cascade,yes,batch_1,no_item_patch,,open,Copy gains came with excessive concurrent slowdown.,Use an isolated control and a matched concurrent test.
+UK-081,Long-match-only suffix reuse,yes,final_50,no_item_patch,,open,Archived replay lost throughput at the long threshold.,Recheck hit rate on a different trace distribution.
+UK-082,Draft vocabulary shortlist,yes,batch_1,prototype_or_tool,d2t_shortlist.py,partial,The shortlist builder lacks a matching draft head.,Measure retained mass and verify full target scoring.
+UK-083,Token recycling tree,yes,batch_1,no_item_patch,,hold,The serving verifier lacks a safe full tree path.,Bound rollback and verify exact token selection.
+UK-084,Three-tier drafting,yes,batch_2,no_item_patch,,outside,The design assumes a different dense model.,Show suitability for routed experts.
+UK-085,Speculation flush patch,yes,batch_2,no_item_patch,,existing,A flush path is already present.,Test transitions at acceptance boundaries.
+UK-086,Cache-resident microdrafter,yes,batch_1,no_item_patch,,hold,No compatible trained draft artifact exists.,Require measured acceptance before integration.
+UK-087,CPU block drafter,yes,batch_2,no_item_patch,,hold,The matching checkpoint is missing.,Verify target vocabulary and draft compatibility.
+UK-088,Wide verification tree,yes,batch_3,no_item_patch,,reject,Wider trees expand expert traffic.,Measure routed bytes per accepted token.
+UK-089,Deferred rank-one replay,yes,batch_1,no_item_patch,,hold,The served path lacks the claimed full-model proof.,Verify exact state after each rollback.
+UK-090,Cost-aware draft length,yes,batch_1,fork_patch,UK-090-111-speculative.cpp.patch,implemented,Optional adaptive draft control exists.,Compare fixed and adaptive lengths on the same trace.
+UK-091,Draft retraining,yes,final_50,no_item_patch,,open,No matching training result exists.,Use held-out traces and matched inference settings.
+UK-092,Verification expert pruning,yes,batch_2,no_item_patch,,hold,Skipping experts can change target logits.,Require lossless verification or explicit quality evaluation.
+UK-093,Layer-skipping draft,yes,batch_4,no_item_patch,,reject,Expert verification erased prior savings.,Compare total cost per accepted token.
+UK-094,Relaxed acceptance,yes,batch_4,no_item_patch,,reject,It changes the target distribution for weak wall-time gains.,Require an explicit quality budget.
+UK-095,Cross-bus speculative draft,yes,batch_4,no_item_patch,,hold,The current primary outruns the CPU drafter.,Check end-to-end overlap and transfer time.
+UK-096,Simple n-grams,yes,batch_4,no_item_patch,,reject,Long contexts increase scan cost.,Measure against suffix reuse at long lengths.
+UK-097,Mapped n-grams,yes,batch_3,no_item_patch,,existing,Alternative drafter is already available.,Compare accepted tokens per second.
+UK-098,Flat n-gram table,yes,batch_4,no_item_patch,,reject,The table adds last-level cache pressure.,Measure evictions with both models active.
+UK-099,Cached n-grams,yes,batch_4,no_item_patch,,reject,The proposed draft size crosses a batch cliff.,Sweep verification batch size.
+UK-100,External draft model,yes,batch_3,no_item_patch,,reject,Prior sidecar throughput fell with the external draft.,Require a better matched drafter.
+UK-101,Eagle draft,yes,batch_2,no_item_patch,,outside,Target architecture lacks a matching hook and weights.,Confirm model support before testing.
+UK-102,GPU draft acceleration,yes,final_50,no_item_patch,,existing,Historical service settings include GPU drafting.,Confirm the active model and draft mode.
+UK-103,Cached decode graphs,yes,batch_1,no_item_patch,,existing,The engine pads cache lengths for graph reuse.,Count rebuilds in an actual session.
+UK-104,Persistent slot restore,yes,batch_1,fork_patch,UK-104-server-context.cpp.patch,partial,Fingerprint checks cover only part of restore.,"Compare cold restore, mismatches and regenerated output."
+UK-105,Deferred draft KV reuse,yes,batch_2,no_item_patch,,outside,The feature targets a different draft backend.,Verify backend applicability first.
+UK-106,Two-stage draft chain,yes,batch_2,no_item_patch,,hold,The originally cited change concerns quantization.,Identify an actual chain and test rollback.
+UK-107,Draft head requantization,yes,batch_2,no_item_patch,,hold,There is no separate draft tensor to replace.,Verify tensor ownership before conversion.
+UK-108,Algebraic state inversion,yes,batch_4,no_item_patch,,reject,Fast decay produced non-finite values.,Keep replay and compare against dense recurrent state.
+UK-109,Recurrent draft rollback,yes,batch_1,fork_patch,UK-090-109-common.h.patch,implemented,Base rollback exists and the fork adjusts sequence handling.,Exercise rejected drafts and every accepted prefix.
+UK-110,Greedy verification correction,yes,batch_1,no_item_patch,,existing,The fix is already in the baseline.,Compare deterministic output with speculation disabled.
+UK-111,Workspace suffix reuse,yes,batch_1,fork_patch,UK-090-111-speculative.cpp.patch,implemented,Opt-in workspace matching extends prompt reuse.,Measure acceptance and isolate workspace boundaries.
+UK-112,Decode denormal guard,yes,batch_4,fork_patch,uk-112-decode-ftz.patch,implemented,The patch adds scoped per-thread floating-point state.,"Retest subnormal cases, restoration and end-to-end latency."
+UK-113,Legacy single-accumulator recurrence,yes,batch_4,no_item_patch,,reject,The old loop was superseded.,Retain the current fused reference.
+UK-114,Four-row lazy decay,yes,final_50,no_item_patch,,open,Standalone prototype is absent from the graph.,Check real recurrent state and end-to-end decode.
+UK-115,Per-key decay vector,yes,batch_3,no_item_patch,,outside,The model uses another recurrence.,Require the matching architecture.
+UK-116,Chunkwise recurrent prefill,yes,batch_3,no_item_patch,,existing,Chunked prefill already exists.,Compare alternative chunk sizes and tails.
+UK-117,Shared Mamba prefill,yes,batch_4,no_item_patch,,outside,The current model uses GDN blocks.,Test only on Mamba layers.
+UK-118,FP16 recurrent state,yes,final_50,no_item_patch,,open,Baseline stores FP32 recurrent state.,Measure drift on long prompts before claiming savings.
+UK-119,BF16 state conversion,yes,batch_4,no_item_patch,,outside,Target CPUs lack the expected acceleration.,Revisit on hardware with matching instructions.
+UK-120,Mamba fused kernel,yes,batch_2,no_item_patch,,outside,The current model contains no Mamba layers.,Start with a compatible graph.
+UK-121,Fused GDN prefill,yes,batch_1,prototype_or_tool,gdn_fused.cpp,partial,Standalone parity is separate from graph integration.,Verify the dispatched kernel against the unfused graph.
+UK-122,Hyper-connection fusion,yes,batch_2,no_item_patch,,outside,This model lacks the required operators.,Evaluate only on a matching graph.
+UK-123,Recurrent prefill split,yes,batch_4,no_item_patch,,reject,Prior split was neutral and tiling already exists.,Reproduce a gain at the target thread count.
+UK-124,Two-token expert padding,yes,batch_4,no_item_patch,,existing,Padding is format dependent.,Run tail cases for each eligible format.
+UK-125,Two-token expert blocking,yes,batch_3,no_item_patch,,existing,The fast path is limited to KQ3S.,Trace actual routing and compare short batches.
+UK-126,Variable-rate expert storage,yes,batch_1,no_item_patch,,hold,Cold-expert timing does not establish model gains.,Measure weighted quality and serving traffic.
+UK-127,Frequency-tiered expert rates,yes,batch_2,no_item_patch,,hold,Routing data is absent for this model.,Measure memory and bandwidth separately.
+UK-128,Whole-expert cache pinning,yes,batch_4,no_item_patch,,reject,The routed working set exceeds cache capacity.,Show a resident hot set with measured reuse.
+UK-129,Expert union coalescing,yes,batch_1,no_item_patch,,hold,Grouping exists and batching may change order.,Measure reuse and maintain per-request output.
+UK-130,Adaptive top-k reduction,yes,batch_2,no_item_patch,,hold,Changing routing alters model semantics.,Require quality evidence before reducing experts.
+UK-131,Routing overlap telemetry,yes,batch_2,no_item_patch,,existing,A tracker is in the original graph.,Verify attribution by batch and layer.
+UK-132,Four-wide exact zero skipping,yes,final_50,no_item_patch,,outside,SwiGLU lacks the required exact zeros.,Enable only on an eligible activation.
+UK-133,Zero skipping by row,yes,batch_1,no_item_patch,,outside,This proof requires an exact-zero activation.,Check model structure before use.
+UK-134,Sparse ReLU path,yes,final_50,no_item_patch,,outside,The deployed architecture is incompatible.,Evaluate on a matching ReLU graph.
+UK-135,Approximate SwiGLU sparsity,yes,batch_3,no_item_patch,,hold,Only down-projection bytes are eligible.,Quantify accuracy loss per skipped byte.
+UK-136,Mixed-core expert scheduling,yes,batch_3,no_item_patch,,reject,Single-token decode provides little grouping.,Check larger batches under shared load.
+UK-137,Longest-job-first expert grouping,yes,batch_2,no_item_patch,,hold,Existing grouping already handles much of the work.,Compare load balance for larger batches.
+UK-138,Expert reuse across routes,yes,final_50,no_item_patch,,reject,Existing studies show a quality penalty.,Demonstrate target-model quality preservation.
+UK-139,Gate-weighted precision,yes,batch_2,no_item_patch,,hold,Gate data and a split-plane layout are missing.,Validate both prerequisites before packing.
+UK-140,Cross-layer expert prefetch,yes,batch_4,no_item_patch,,reject,Wrong predictions consume scarce bandwidth.,Measure predictor precision and wasted reads.
+UK-141,Symmetric Q4 KV cache,yes,batch_3,no_item_patch,,existing,Both cache sides already use four-bit storage.,Compare long-context recall with higher precision.
+UK-142,Q8 keys and Q4 values,yes,batch_1,no_item_patch,,open,A single sample cannot establish quality.,Repeat long-context recall and measure memory.
+UK-143,Sub-four-bit KV allowlist,yes,batch_4,no_item_patch,,hold,The eligible cache is a small share of memory.,Show useful savings and long-context recall.
+UK-144,Kettle-specific KV formats,yes,batch_4,no_item_patch,,hold,Matching vector kernels are missing.,Require both supported types and attention kernels.
+UK-145,Three-bit value cache,yes,batch_3,no_item_patch,,hold,The requested value format lacks support.,Verify accepted cache types and memory savings.
+UK-146,Quantized KV with recent FP16 window,yes,batch_2,no_item_patch,,hold,Review defects remain in an isolated prototype.,Close indexing and accuracy gaps before graph integration.
+UK-147,Rolling Q8 compression,yes,batch_3,no_item_patch,,reject,Current KV storage is already smaller.,Reconsider only for an eligible higher-precision cache.
+UK-148,Quantized KV pages,yes,batch_3,no_item_patch,,hold,The scalar prototype lacks a serving path.,Measure fragmentation and full attention time.
+UK-149,Quantized KV prefill,yes,batch_1,no_item_patch,,existing,The baseline already contains the upstream change.,Verify dispatch with the deployed cache pair.
+UK-150,Prefix checkpoint eviction,yes,additional_checks,fork_patch,UK-150-server-slot-sched.cpp.patch,implemented,Source adds eviction under a memory cap.,"Replay real forks, changes and cancellations through the server."
+UK-151,TurboQuant KV,yes,batch_4,no_item_patch,,hold,Small cache share limits the benefit.,Check first-token delay and long-context accuracy.
+UK-152,OSCAR KV,yes,batch_4,no_item_patch,,reject,Previous long-context recall collapsed.,Require robust retrieval at the target length.
+UK-153,SealKV,yes,batch_4,no_item_patch,,hold,An AVX2 kernel is absent.,Show CPU throughput as well as compression.
+UK-154,Token eviction,yes,batch_4,no_item_patch,,reject,Dropping instructions can corrupt coding sessions.,Require exact retention of relevant context.
+UK-155,Harness context pruning,yes,batch_2,no_item_patch,,open,A matched file-selection test is missing.,Score task completion and total prompt cost together.
+UK-156,Certified two-stage head,yes,batch_1,no_item_patch,,existing,Two-stage scoring is present.,Compare with an independent full head.
+UK-157,Frequency-tiered output head,yes,batch_3,no_item_patch,,open,Configured hot rows do not prove effective dispatch.,Read runtime counters and compare against dense scoring.
+UK-158,Centroid candidate bounds,yes,batch_4,no_item_patch,,reject,Measured radii gave weak pruning.,Show useful conservative bounds on actual weights.
+UK-159,Unrotated KQ3S output head,yes,batch_1,no_item_patch,,hold,Transpose repair restores correctness alone.,Retest latency with corrected layout and a dense oracle.
+UK-160,Global binary coarse head,yes,batch_4,no_item_patch,,reject,The earlier path fell back too often.,Compare fallback frequency with a tiered head.
+UK-161,Rotated KQ2 coarse head,yes,additional_checks,fork_patch,UK-161-162-165-166-twostage-head.cpp.patch,implemented,A candidate path selects a different format on AVX2.,Check dense parity and fallback rate by ISA.
+UK-162,Stage-two write barrier,yes,additional_checks,fork_patch,UK-161-162-165-166-twostage-head.cpp.patch,implemented,The fork synchronizes tail writes and rescoring.,Repeat forced races and compare across thread counts.
+UK-163,KQ3S transpose repair,yes,final_50,no_item_patch,,partial,Archived corrected indexing recovered 64 of 64 cases while a fork retained the old layout.,Check the exact compiled variant and dense parity.
+UK-164,Head input rotation placement,yes,batch_2,no_item_patch,,hold,The affected combination disables hot rows.,Reproduce the layout before altering the rotation.
+UK-165,Uncertified tail clamp,yes,batch_3,fork_patch,UK-161-162-165-166-twostage-head.cpp.patch,implemented,A clamp changes logits outside the rescored set.,Compare sampled distributions before enabling by default.
+UK-166,Grammar-masked scoring,yes,additional_checks,fork_patch,UK-161-162-165-166-twostage-head.cpp.patch,partial,A per-call mask exists without a normal caller.,Supply the complete valid set and compare with dense argmax.
+UK-167,GPU backend sampling,yes,additional_checks,no_item_patch,,hold,This is a primary-service setting.,Measure quality and GPU throughput separately.
+UK-168,Integer attention primitives,yes,batch_3,no_item_patch,,reject,No decode gain is supported.,Profile these operations before increasing complexity.
+UK-169,Physical-core affinity,yes,final_50,no_item_patch,,existing,Prior service settings avoid sibling threads.,Verify actual worker placement under load.
+UK-170,Exclusive processor partitions,yes,batch_1,no_item_patch,,open,Isolation has no matched comparison.,Measure shared throughput in a separate approved environment.
+UK-171,Interrupt placement,yes,batch_1,no_item_patch,,open,The historical estimate mixes multiple changes.,Isolate scheduling effects without altering production.
+UK-172,Uncore and latency controls,yes,batch_2,no_item_patch,,hold,System-wide settings confound runtime measurements.,Collect passive traces before considering a hardware experiment.
+UK-173,Batch scheduling,yes,batch_3,no_item_patch,,reject,Prior comparisons slowed both targets.,Keep the baseline scheduling policy.
+UK-174,Two-core decode,yes,batch_3,no_item_patch,,reject,Previous run missed the concurrent slowdown budget.,Measure useful throughput at matched load.
+UK-175,Efficiency-core decode,yes,batch_4,no_item_patch,,reject,Prior coexistence worsened and hardware support differs.,Retest only with a materially changed scheduler.
+UK-176,Occupancy-based pacing,yes,batch_1,no_item_patch,,hold,Prior throttling still exceeded the interference budget.,Compare primary slowdown and sidecar work together.
+UK-177,Memory-controller pacing,yes,batch_2,no_item_patch,,hold,No qualifying result exists for the current configuration.,Measure the full throughput trade-off.
+UK-178,Shared-memory quiet phase,yes,batch_1,no_item_patch,,hold,Aggregate timing does not isolate the wait mechanism.,Attribute individual pauses and primary-service latency.
+UK-179,Hardware prefetch control,yes,final_50,no_item_patch,,outside,Privileged machine-wide settings are outside the runtime.,Use a dedicated hardware experiment if warranted.
+UK-180,Opaque prefetch order,yes,final_50,no_item_patch,,reject,A 1.1 ns chase improvement failed the miss-rate threshold.,Require fewer misses and lower tail latency.
+UK-181,Latency feedback governor,yes,batch_3,no_item_patch,,reject,Capacity pressure and refaults confound pacing.,Isolate memory pressure before controller tuning.
+UK-182,DRAM bank isolation,yes,batch_2,no_item_patch,,hold,No bank reservation was validated.,Prove placement and bandwidth improvement on suitable hardware.
+UK-183,Phase-locked pausing,yes,final_50,no_item_patch,,hold,Simulation does not establish real timing stability.,Measure jitter against observed primary work.
+UK-184,Burst non-temporal prefetch,yes,batch_4,no_item_patch,,reject,Prior coexistence worsened.,Compare cache traffic after a layout change.
+UK-185,Interleaved non-temporal prefetch,yes,final_50,no_item_patch,,reject,Historical shared throughput fell and defaults vary by path.,Confirm active kernel and measured cache misses.
+UK-186,Streaming loads,yes,final_50,no_item_patch,,reject,Write-back memory lacks the assumed bypass.,Test only where the mapping supports it.
+UK-187,Cache-line writeback,yes,final_50,no_item_patch,,reject,Hot recurrent state would incur extra traffic.,Measure dirty-line reuse before revisiting.
+UK-188,Cache demotion,yes,final_50,no_item_patch,,outside,Target ISA support is absent.,Confirm feature availability on another host.
+UK-189,Direct cache-line stores,yes,final_50,no_item_patch,,reject,Feature support is asymmetric and the target is small.,Prove worker handoff is a bottleneck.
+UK-190,Streaming KV writes,yes,batch_2,no_item_patch,,hold,Decode is dominated by weight reads.,Measure store traffic and immediate rereads.
+UK-191,Anonymous transparent huge pages,yes,batch_3,no_item_patch,,partial,Observed page coverage varied by host.,Measure faults and load time for each model.
+UK-192,Explicit huge pages,yes,batch_3,no_item_patch,,reject,Reserved pages add capacity and load costs.,Show a net gain at constant available memory.
+UK-193,One-GiB pages,yes,batch_4,no_item_patch,,reject,Expected gain is too small for the extra reservation.,Measure translation stalls against two-MiB pages.
+UK-194,File-backed huge pages,yes,final_50,no_item_patch,,outside,The current load mode lacks the matching mapping.,Confirm mapping eligibility before testing.
+UK-195,Prepacked shared sidecar,yes,additional_checks,prototype_or_tool,kettle_sidecar.py,partial,The prototype pads source bytes without persisting repacked tensors.,"Test real repack reuse, invalidation and warm load."
+UK-196,Asynchronous expert pager,yes,batch_2,no_item_patch,,hold,The model server has no pager integration.,Assess cold expert tail latency and cache misses.
+UK-197,N-gram table paging,yes,final_50,no_item_patch,,outside,The model has no matching table.,Evaluate only on a model with that extra embedding.
+UK-198,Wait instruction policy,yes,batch_2,no_item_patch,,existing,The engine already has a pause path and switch.,Verify instruction eligibility and idle behavior.
+UK-199,Worker command layout,yes,batch_1,no_item_patch,,hold,The historical claim lacks active-worker measurements.,Measure wakeups and barrier latency.
+UK-200,Software prefetch distance,yes,batch_3,no_item_patch,,hold,A formula alone gives no serving evidence.,Sweep measured bandwidth and latency at real widths.
+UK-201,DRAM refresh timing,yes,batch_3,no_item_patch,,outside,Hardware configuration is outside runtime scope.,Keep machine settings fixed for code comparisons.
+UK-202,GPU memory as weight channel,yes,batch_3,no_item_patch,,reject,Transfer bandwidth undermines CPU-side benefit.,Require a measured transfer advantage under GPU load.
+UK-203,GPU telemetry throttling,yes,final_50,no_item_patch,,hold,Sampling is too slow for sub-token control.,Measure signal delay and control stability.
+UK-204,Cache allocation and bandwidth controls,yes,final_50,no_item_patch,,outside,Target processors lack the required controls.,Verify availability on a compatible server.
+UK-205,Host jitter decomposition,yes,batch_3,no_item_patch,,hold,PCIe had a small share of interference.,Attribute stalls before changing machine settings.
+UK-206,Pure-read bandwidth limit,yes,batch_3,no_item_patch,,existing,A read-only measurement tool already exists.,"Match memory shape, concurrency and thread count."
+UK-207,Per-kernel asymmetric scheduling,yes,batch_1,no_item_patch,,outside,Weights come from a different processor.,Calibrate on the actual target.
+UK-208,Heterogeneous work stealing,yes,batch_1,no_item_patch,,outside,Reported gains are from another platform.,Test worker overhead and cache locality first.
+UK-209,Batch thread threshold,yes,batch_1,no_item_patch,,existing,A threshold already gates additional threads.,Sweep the threshold under dual load.
+UK-210,Decode thread sweep,yes,batch_1,no_item_patch,,open,A single result cannot isolate thread effects.,Use paired runs at fixed prompt length and model.
+UK-211,Branch alignment workaround,yes,batch_4,no_item_patch,,existing,A build recipe includes the workaround.,Inspect final flags and compare binary layout.
+UK-212,Memory channel balancing,yes,final_50,no_item_patch,,outside,Physical memory placement belongs to another platform.,Keep outside the Linux runtime.
+UK-213,macOS telemetry and scheduling,yes,batch_3,no_item_patch,,outside,The selected deployments run Linux.,Require a supported macOS runtime target.
+UK-214,Software Vulkan backend,yes,final_50,no_item_patch,,reject,The software path adds unpack and gather overhead.,Compare only with an optimized matching kernel.
+UK-215,Integrated GPU offload,yes,batch_2,no_item_patch,,outside,The target fleet lacks a common eligible device.,Require an available supported accelerator.
+UK-216,OpenVINO backend,yes,batch_3,no_item_patch,,outside,Required formats and concurrency support are absent.,Establish equivalent codec support.
+UK-217,Apple Silicon backend,yes,batch_2,no_item_patch,,outside,This release targets x86 Linux.,Verify a separate backend contract on matching hardware.
+UK-218,Zen backend,yes,batch_2,no_item_patch,,outside,The target CPUs differ from the proposed architecture.,Require a matching ISA target and tests.
+UK-219,Distributed tensor inference,yes,batch_3,no_item_patch,,reject,Independent requests avoid network synchronization.,Show a model that cannot fit on a single host.
+UK-220,Separate mobile workstation slot,yes,final_50,no_item_patch,,outside,This worker is independent of the Linux sidecar.,Measure it as a separate queue target.
+UK-221,Shared GPU model RAM,yes,batch_4,no_item_patch,,reject,Private CPU buffers cannot be reused as common weights.,Identify truly shareable mappings first.
+UK-222,Hybrid GPU and CPU inference,yes,final_50,no_item_patch,,outside,The primary model needs the GPU concurrently.,Require a dedicated accelerator and separate tests.
+UK-223,Cascade model baseline,yes,batch_2,no_item_patch,,hold,Earlier quality lagged the reference.,Compare fixed tasks and memory against the chosen baseline.
+UK-224,KAT-Coder model baseline,yes,final_50,no_item_patch,,existing,This is the archived sidecar model.,Pin model identity and quantization for comparisons.
+UK-225,Alternative hyper-connected model,yes,final_50,no_item_patch,,open,The prior trial used a different configuration.,"Match quantization, task set and memory limits."
+UK-226,Native draft-head control,yes,batch_1,no_item_patch,,open,No matched comparison is available.,Measure draft acceptance and correctness on the same prompts.
+UK-227,Alternative routed coding model,yes,batch_2,no_item_patch,,reject,Earlier coding evaluation passed only one of three tasks.,Require a controlled improvement on all tasks.
+UK-228,Alternative model with native MTP,yes,final_50,no_item_patch,,reject,Smoke throughput did not establish coding quality.,Require coding pass rate and concurrent throughput together.
+UK-229,GLM coding candidate,yes,final_50,no_item_patch,,reject,No coding tasks passed on either host despite a GPU throughput increase.,Require successful tasks before a speed comparison.
+UK-230,Additional model comparison,yes,batch_3,no_item_patch,,hold,A broad bakeoff does not address known runtime defects.,Restrict candidates by memory and coding quality.
+UK-231,Dual-backend router,yes,additional_checks,prototype_or_tool,kettle_router.py,partial,The fork carries stricter slowdown thresholds.,Exercise concurrent reservations and failure paths.
+UK-232,Shared-memory cooperation daemon,yes,batch_1,no_item_patch,,hold,Fast messaging alone does not demonstrate useful model cooperation.,Measure end-to-end task accuracy and latency.
+UK-233,Streaming response validation,yes,additional_checks,prototype_or_tool,streaming_guard.hpp,partial,Syntax fixtures exist and argument contracts need separate checks.,Validate fragmented streams and wrong but valid responses.
+UK-234,Read-only tool pre-execution,yes,additional_checks,prototype_or_tool,twobrain_safe.py,partial,An isolated helper waits for complete arguments.,Verify policy and avoid unintended execution.
+UK-235,Idle cache prewarming,yes,final_50,no_item_patch,,reject,The single CPU slot has no spare capacity guarantee.,Show a net latency win without delaying other jobs.
+UK-236,Deterministic result watchdog,yes,additional_checks,prototype_or_tool,semantic_watchdog.py,partial,Offline checks do not establish serving integration.,"Test invalid results, bounded recovery and absence of duplicate actions."
+UK-237,Dedicated inference peer policy,yes,final_50,no_item_patch,,outside,A separate runtime owns this peer.,Keep host policy independent of the CPU runtime.
+UK-238,Primary draft service setup,yes,final_50,no_item_patch,,existing,Earlier service records include a configured draft model.,Verify the active server before measuring.
+UK-239,Single CPU slot,yes,batch_4,no_item_patch,,existing,Historical configuration uses one slot.,Read effective capacity before submitting requests.
+UK-240,Benchmark integrity checks,yes,batch_3,evaluation,run_trueline_suite.py,implemented,The suite adds overlap checks and fixes sensor matching.,Exercise mismatched and missing telemetry.
+UK-241,Diagnostic command,yes,batch_3,evaluation,kettle_cli.py,implemented,A separate diagnostic tool received additional checks.,Test real service detection and false positives.
+UK-242,Benchmark charts,yes,batch_3,no_item_patch,,partial,The chart generator interpolates intermediate values.,Use recorded samples or label generated data clearly.
+UK-243,Paired comparison harness,yes,batch_3,evaluation,kettle_ablate.py,implemented,A paired estimator exists and historical results were inconclusive or over budget.,Require matched periods and an upper confidence bound.
+UK-244,Coding quality suite,yes,batch_3,evaluation,run_coding_suite_v2.py,implemented,The updated task checks expiry and live size.,Exercise mutation failures and real completions.
+UK-245,Four-arm quality scorer,yes,batch_3,evaluation,score_4arm_v2.py,implemented,The scorer checks IDs and task-specific answers.,Repeat against independently labeled outputs.
+UK-246,Concurrent GPU slowdown gate,yes,batch_3,evaluation,run_gpu_dip_v2.py,implemented,"The harness checks overlap, completion and drain.",Collect valid pairs and evaluate the uncertainty bound.
+UK-247,Thermal watchdog,yes,final_50,no_item_patch,,partial,Client exits did not establish server-side cancellation.,Prove backend drain and survival of unrelated requests.
+UK-248,Upstream packaging,yes,batch_3,no_item_patch,,hold,Upstream contributions need reproducible comparisons.,Separate portable fixes and retain provenance.
+UK-249,Alternate engine baseline,yes,batch_1,no_item_patch,,open,No controlled engine comparison is available.,"Match model, repack mode, threads and memory."
+UK-250,AVX-512 fused kernels,yes,final_50,no_item_patch,,outside,Both targets lack the required ISA.,Check deployment CPU features first.
+UK-251,Matrix accelerator backends,yes,final_50,no_item_patch,,outside,Current processors lack the target instructions.,Benchmark on appropriate hardware only.
+UK-252,Four-bit GPU offload,yes,batch_3,no_item_patch,,outside,The sidecar must leave the GPU available.,Require a separate hardware budget.
+UK-253,Native ternary framework,yes,final_50,no_item_patch,,outside,The deployed checkpoint is not ternary.,Start from a compatible model.
+UK-254,Ternary kernel literature,yes,final_50,no_item_patch,,outside,The baseline model and comparison framework differ.,Compare like-for-like native ternary workloads.
+UK-255,Accelerator lookup research,yes,final_50,no_item_patch,,outside,Assumes different hardware or weight representations.,Verify target compatibility first.
+UK-256,Experimental CPU trellis backend,yes,batch_2,no_item_patch,,hold,No matching local build was recorded.,Demonstrate a reproducible compatible baseline.
+UK-257,Other inference runtimes,yes,batch_4,no_item_patch,,hold,Suitability depends on a model change.,Confirm supported tensors and task quality.
+UK-258,Unstructured sparsity,yes,final_50,no_item_patch,,reject,Random zeros do not eliminate complete line reads.,Measure actual memory bytes and dense equivalence.
+UK-259,Accelerator-only low-bit formats,yes,final_50,no_item_patch,,outside,Required accelerator paths differ from x86 CPU inference.,Require a CPU decoder first.
+UK-260,BMI2 portability policy,yes,batch_4,no_item_patch,,existing,Current build recipe already selects the target setting.,Check CPU support in the final artifact.
+UK-261,Memory generation and DIMM layout,yes,batch_2,no_item_patch,,outside,This is a hardware comparison.,Use equal-work measurements on actual target machines.
+UK-262,HTTP and SSE serving,yes,batch_4,no_item_patch,,existing,The upstream model server provides both protocols.,Check fragmented responses and client cancellation.
+UK-263,Whole-system power accounting,yes,batch_3,no_item_patch,,open,Historical estimates are not current whole-system measurements.,Measure useful work and wall energy over the same interval.
+UK-264,Dispatch records and routing,yes,final_50,no_item_patch,,partial,Some original launch paths bypassed metadata or reservations.,"Test competing clients, process loss and exact completion records."
