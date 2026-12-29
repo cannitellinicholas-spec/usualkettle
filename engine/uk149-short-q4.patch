@@ -1,0 +1,29 @@
+--- a/ggml/src/ggml-cpu/ops.cpp
++++ b/ggml/src/ggml-cpu/ops.cpp
+@@ -9757,11 +9757,25 @@
+                                      ggml_get_type_traits(k->type)->to_float != nullptr);
+         const bool v_can_to_float = (v->type == GGML_TYPE_F32 || v->type == GGML_TYPE_F16 ||
+                                      ggml_get_type_traits(v->type)->to_float != nullptr);
++        int64_t q_min = Q_TILE_SZ;
++#if defined(__x86_64__) && defined(__AVX2__)
++        // UK-149 experiment. This path leaves Q in FP32, so logits may change.
++        // Only enable for the tested KAT dimensions and full, contiguous KV rows.
++        static const bool short_q4 = [] {
++            const char * s = std::getenv("KETTLE_UK149_SHORT_Q4");
++            return s && std::strcmp(s, "1") == 0;
++        }();
++        if (short_q4 && k->type == GGML_TYPE_Q4_0 && v->type == GGML_TYPE_Q4_0 &&
++                DK == 256 && DV == 256 && n_kv_cols >= 64 && !kv_rows &&
++                dst->src[4] == nullptr && dst->src[6] == nullptr && dst->src[7] == nullptr) {
++            q_min = 16;
++        }
++#endif
+         bool use_tiled = !use_ref &&
+                                (q->type == GGML_TYPE_F32 &&
+                                 k_can_to_float &&
+                                 v_can_to_float &&
+-                                neq1 >= Q_TILE_SZ);
++                                neq1 >= q_min);
+ #if defined(GGML_SIMD) && !defined(__x86_64__) && !defined(_M_X64)
+ #if defined(__ARM_FEATURE_SVE)
+         const int64_t f32_epr = svcntw();

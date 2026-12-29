@@ -1,0 +1,59 @@
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -1681,6 +1681,26 @@
+     int32_t i2;
+ };
+ 
++#if defined(__AVX2__) && (defined(__GNUC__) || defined(__clang__))
++// UK-200 pilot. Read model weights into ordinary cache on CPU only.
++// Set KETTLE_Q3K_PREFETCH=1 at process start. No other value enables it.
++static inline int kettle_q3k_prefetch_rows(int64_t k, size_t stride) {
++    // Only the two measured, contiguous Q3_K row shapes. A 1760-byte
++    // lookahead corresponds to eight down rows or two gate/up rows.
++    const int rows = k == 512 && stride == 220 ? 8 :
++                     k == 2048 && stride == 880 ? 2 : 0;
++    if (rows == 0) return 0;
++    static int enabled = -1;
++    int active = __atomic_load_n(&enabled, __ATOMIC_RELAXED);
++    if (active < 0) {
++        const char * value = getenv("KETTLE_Q3K_PREFETCH");
++        active = value && strcmp(value, "1") == 0;
++        __atomic_store_n(&enabled, active, __ATOMIC_RELAXED);
++    }
++    return active ? rows : 0;
++}
++#endif
++
+ static void ggml_compute_forward_mul_mat_id_one_chunk(
+     struct ggml_tensor * dst,
+     const struct ggml_tensor * src0,
+@@ -1706,6 +1726,14 @@
+     // stores the result: F32 is copied, BF16 is rounded
+     ggml_from_float_t const from_float_dst = type_traits_cpu[dst->type].from_float;
+ 
++#if defined(__AVX2__) && (defined(__GNUC__) || defined(__clang__))
++    // Short chunks regressed on 512-wide inputs. Restrict this pilot to
++    // a single input token and at least one full 64-row work unit.
++    const int pf_rows = type == GGML_TYPE_Q3_K && ids->ne[1] == 1 &&
++                        ir1_end - ir1_start == 1 && ir0_end - ir0_start >= 64
++        ? kettle_q3k_prefetch_rows(ne00, nb01) : 0;
++#endif
++
+     const int64_t blck_0 = 16;
+     const int64_t blck_1 = 16;
+ 
+@@ -1737,6 +1765,14 @@
+                 char * dst_col = (char *) dst->data + (i1*nb1 + i2*nb2);
+ 
+                 for (int64_t ir0 = iir0; ir0 < iir0 + blck_0 && ir0 < ir0_end; ++ir0) {
++#if defined(__AVX2__) && (defined(__GNUC__) || defined(__clang__))
++                    if (pf_rows && ir0_end - ir0 > pf_rows) {
++                        const char * future = src0_cur + (ir0 + pf_rows)*nb01;
++                        for (size_t offset = 0; offset < nb01; offset += 64) {
++                            __builtin_prefetch(future + offset, 0, 3);
++                        }
++                    }
++#endif
+                     vec_dot(ne00, &tmp[ir0 - iir0], 0, src0_cur + ir0*nb01, 0, src1_col, 0, 1);
+                 }
+ 

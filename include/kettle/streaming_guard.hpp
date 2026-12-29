@@ -204,6 +204,7 @@ public:
         last_cp_bytes_   = 1;
         cur_cp_run_      = 0;
         hist_len_        = 0;
+        suffix_pos_.fill(0);
 
         // Framing / tool-call / markdown fence state
         if (cfg_.mode == GuardMode::StrictJson) {
@@ -564,14 +565,24 @@ private:
 
     bool check_cycle_suffix(uint64_t chunk_idx) noexcept {
         const size_t avail = std::min<size_t>(hist_len_, kHistCap);
-        if (avail < 4u || avail < cfg_.min_cycle_bytes) return true;
+        if (avail < 2u) return true;
 
         const size_t end     = hist_len_;
         const uint8_t b_last = hist_at(end - 1u);
         const uint8_t b_prev = hist_at(end - 2u);
+        // Hash collisions add candidates only. The original byte checks
+        // below still decide matches. Keep period 1 in the chain so that
+        // it cannot mask a larger period. Insert even before the threshold.
+        const auto bucket = static_cast<uint8_t>(b_prev * 31u + b_last);
+        const size_t delta = std::min<size_t>(65u, end - suffix_pos_[bucket]);
+        suffix_delta_[end & 63u] = static_cast<uint8_t>(delta);
+        suffix_pos_[bucket] = end;
+        if (avail < 4u || avail < cfg_.min_cycle_bytes) return true;
+
         const size_t max_p   = std::min<size_t>(64u, avail / std::max<size_t>(2u, cfg_.min_cycle_repeats));
 
-        for (size_t p = 2u; p <= max_p; ++p) {
+        for (size_t p = delta; p <= max_p; p += suffix_delta_[(end - p) & 63u]) {
+            if (p == 1u) continue;
             if (hist_at(end - 1u - p) != b_last || hist_at(end - 2u - p) != b_prev) {
                 continue;
             }
@@ -1431,6 +1442,11 @@ private:
     uint8_t  last_cp_bytes_   = 1;
     uint32_t cur_cp_run_      = 0;
     uint8_t  hist_[kHistCap]{};
+    // Linked suffix occurrences, clipped to the 64-byte period window.
+    // Only the bucket heads need clearing on reset. A nonzero head was
+    // written in this stream, together with its own back-link.
+    std::array<size_t, 256> suffix_pos_{};
+    std::array<uint8_t, 64> suffix_delta_{};
     size_t   hist_len_        = 0;
 
     // Framing state (O(1))

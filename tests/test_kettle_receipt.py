@@ -32,3 +32,18 @@ class TestReceipt(unittest.TestCase):
     def test_incomplete(self):
         self.receipt["info"] = [dict(reason="length")]
         self.assertEqual(self.status(), "incomplete")
+
+    def test_steps_before_final_text(self):
+        self.receipt.update(info=[dict(reason="stop"), dict(reason="stop")])
+        self.assertEqual(self.status(), "ambiguous_steps")
+        self.receipt["kinds"] = ["step_start", "step_finish", "step_start", "text", "step_finish"]
+        self.assertEqual(self.status(), "pass")
+        self.receipt["answer"] = ["[0,1]"]
+        self.assertEqual(self.status(), "wrong_result")
+        self.receipt["answer"] = ["[1]"]
+        self.receipt["info"][0]["reason"] = "length"
+        self.assertEqual(self.status(), "incomplete")
+        self.receipt["info"][0]["reason"] = "stop"
+        for kind in ("tool_use", "text", "error"):
+            self.receipt["kinds"] = ["step_start", kind, "step_finish", "step_start", "text", "step_finish"]
+            self.assertEqual(self.status(), "ambiguous_steps")

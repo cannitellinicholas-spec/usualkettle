@@ -1,0 +1,102 @@
+// Run inside a temporary directory. No actual model required.
+#include "ggml.h"
+#include "ggml-cpu.h"
+#include "ggml-alloc.h"
+#include "ggml-backend.h"
+#include "gguf.h"
+#include "repack.h"
+#include <fstream>
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <cmath>
+#include <cstring>
+#include <vector>
+#include <string>
+
+int main(int argc, char **argv) {
+    constexpr int k=256,n=152,e=256,selected=8;
+    auto * raw=ggml_init({32UL<<20,nullptr,false});
+    auto * pack=ggml_init({1UL<<20,nullptr,true});
+    const char * name="blk.3.ffn_down_exps.weight";
+    auto * q=ggml_new_tensor_3d(raw,GGML_TYPE_KQ3S_64,k,n,e);
+    auto * x=ggml_new_tensor_3d(raw,GGML_TYPE_KLAT_E8_128,k,n,e);
+    ggml_set_name(x,name);
+    std::mt19937 gen(49399);
+    for (auto * t:{q,x}) {
+        auto * p=(uint8_t *)t->data;
+        for (size_t b=0;b<ggml_nbytes(t);b+=t->nb[0]) {
+            p[b]=uint8_t(gen()); p[b+1]=0x23;
+            for (size_t j=2;j<t->nb[0];++j) { p[b+j]=uint8_t(gen()); }
+        }
+    }
+    auto * donor=gguf_init_empty();
+    gguf_add_tensor(donor,x);
+    GGML_ASSERT(gguf_write_to_file(donor,"test.e8",false));
+    const size_t length=std::ifstream("test.e8",std::ios::binary|std::ios::ate).tellg();
+    const size_t off=gguf_get_meta_size(donor);
+    const std::string mode=argc>1?argv[1]:"normal";
+    {
+        std::ofstream fp("test.map");
+        fp<<"UK126v1 "<<length+(mode=="length")<<"\n"<<name<<" "<<k<<" "<<n<<" "<<e<<" "<<off+(mode=="offset");
+        for (int j=1;j<256;j+=2) { fp<<" "<<j; }
+        if (mode=="bad_id") { fp<<" 256"; }
+        if (mode=="dup") { fp<<" 3"; }
+        fp<<"\n";
+    }
+    gguf_free(donor);
+    setenv("KETTLE_UK126_MAP","test.map",1);
+    setenv("KETTLE_UK126_E8","test.e8",1);
+    ggml_cpu_init();
+    auto * a=ggml_dup_tensor(pack,q);ggml_set_name(a,"cold_ref");
+    auto * b=ggml_dup_tensor(pack,x);ggml_set_name(b,"hot_ref");
+    auto * mix=ggml_dup_tensor(pack,q);ggml_set_name(mix,name);
+    auto buf=ggml_backend_alloc_ctx_tensors_from_buft(pack,ggml_backend_cpu_repack_buffer_type());
+    GGML_ASSERT(buf);
+    ggml_backend_tensor_set(a,q->data,0,ggml_nbytes(q));
+    ggml_backend_tensor_set(b,x->data,0,ggml_nbytes(x));
+    ggml_backend_tensor_set(mix,q->data,0,ggml_nbytes(q));
+    int ncases=0,values=0,bad=0;
+    float maxerr=0;
+    for (int threads : {1,3,4}) {
+        for (int rows : {1,2,selected}) {
+            for (int batch : {1,2,3,4,5,6,7,8,11,17}) {
+                auto * c=ggml_init({8UL<<20,nullptr,false});
+                auto * act=ggml_new_tensor_3d(c,GGML_TYPE_F32,k,rows,batch);
+                for (int64_t i=0;i<ggml_nelements(act);++i) {
+                    ((float *)act->data)[i]=(int(gen()%2001)-1000)/1000.f;
+                }
+                auto * ids=ggml_new_tensor_2d(c,GGML_TYPE_I32,selected,batch);
+                for (int t=0;t<batch;t++) for (int i=0;i<selected;i++) {
+                    int id=(i>=4 && i<6)?(i+2*t):i;
+                    if (i==6) id=254;
+                    if (i==7) id=(t==2?-1:255);
+                    ((int *)ids->data)[t*selected+i]=id;
+                }
+                auto * graph=ggml_new_graph_custom(c,32,false);
+                auto * cold=ggml_mul_mat_id(c,a,act,ids);
+                auto * hot=ggml_mul_mat_id(c,b,act,ids);
+                auto * out=ggml_mul_mat_id(c,mix,act,ids);
+                for (auto * t:{cold,hot,out}) { ggml_build_forward_expand(graph,t); }
+                GGML_ASSERT(ggml_graph_compute_with_ctx(c,graph,threads)==GGML_STATUS_SUCCESS);
+                for (int j=0;j<batch*selected*n;++j) {
+                    int id=((int *)ids->data)[j/n];
+                    float actual=((float *)out->data)[j];
+                    float expect=id==-1?0.f:(id%2?((float *)hot->data)[j]:((float *)cold->data)[j]);
+                    const float err=std::fabs(actual-expect);
+                    if (!(err==0.f)) {
+                        if (bad++<4) fprintf(stderr,"mismatch %d t=%d r=%d b=%d id=%d idx=%d got=%g expected=%g\n",ncases,threads,rows,batch,id,j,actual,expect);
+                        maxerr=std::max(maxerr,err);
+                    }
+                    ++values;
+                }
+                ++ncases;
+                ggml_free(c);
+            }
+        }
+    }
+    printf("{\"cases\":%d,\"values\":%d,\"mismatches\":%d,\"max_error\":%.9g}\n",ncases,values,bad,maxerr);
+    ggml_backend_buffer_free(buf);
+    ggml_free(pack);ggml_free(raw);
+    return bad?1:0;
+}

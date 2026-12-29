@@ -64,6 +64,12 @@ def main():
             # The other dossier hunks overlap the preceding patch.
             (PATCHES / "usualkettle-dossier-improvements.patch", ["--include=ggml/src/ggml-quants.c"]),
             (HERE / "kettle-engine.patch", []),
+            (HERE / "uk126" / "uk126.patch", []),
+            (HERE / "ngram-simple.patch", []),
+            (HERE / "kq3s-head-basis.patch", []),
+            (HERE / "uk062-bp.patch", []),
+            (HERE / "uk200-q3k-prefetch.patch", []),
+            (HERE / "uk149-short-q4.patch", []),
         ]:
             subprocess.run(["git", "apply", "--whitespace=nowarn", *options, str(patch)],
                            cwd=tree, env=env, check=True)

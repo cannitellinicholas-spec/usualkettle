@@ -1,4 +1,8 @@
-# UsualKettle v2.5
+# UsualKettle v2.5 · CPU experiments
+
+[Lab results, controls and limitations](docs/EXPERIMENTS.md) · [Stable v2.5](https://github.com/cannitellinicholas-spec/usualkettle/tree/release/v2.5)
+
+Use this branch for offline tests. The mixed-precision pilot failed a copy task. Leave it disabled.
 
 [Runtime architecture](docs/RELEASE-2.5.md) · [Build the engine](engine/README.md) · [Linux comparisons](docs/LINUX-2.5.md) · [264 engineering decisions](docs/AGY-264.md)
 

@@ -1,0 +1,36 @@
+--- a/common/common.h
++++ b/common/common.h
+@@ -450,17 +450,23 @@
+                    t == COMMON_SPECULATIVE_TYPE_DRAFT_LILICORR;
+         });
+ 
+-        if (needs_rs_seq) {
+-            return draft.n_max;
++        uint32_t slots = needs_rs_seq ? static_cast<uint32_t>(std::max(0, draft.n_max)) : 0u;
++
++        // Short UK-096 and UK-109 chains use recurrent replay up to the widest
++        // active proposal. Keep prior standalone SAM sizing and use the server's
++        // checkpoint fallback for longer drafts to bound incremental memory.
++        constexpr uint32_t replay_limit = 8;
++        for (auto type : types) {
++            if (type == COMMON_SPECULATIVE_TYPE_KETTLE_SAM) {
++                const auto width = static_cast<uint32_t>(std::max<int32_t>(1, kettle_sam.n_max));
++                if (!needs_rs_seq || width <= replay_limit) {
++                    slots = std::max(slots, width);
++                }
++            } else if (type == COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE && ngram_simple.size_m <= replay_limit) {
++                slots = std::max<uint32_t>(slots, ngram_simple.size_m);
++            }
+         }
+-
+-        // UK-109 remaining gap: kettle-sam must request n_rs_seq so Qwen3.5/3.6
+-        // GDN replay (PR #31669) is enabled. Without this, the AVX2 target SAM
+-        // leaves n_rs_seq=0 and falls back to FULL recurrent checkpoints.
+-        bool needs_sam = std::any_of(types.begin(), types.end(), [&](auto t) {
+-            return t == COMMON_SPECULATIVE_TYPE_KETTLE_SAM;
+-        });
+-        return needs_sam ? static_cast<uint32_t>(std::max<int32_t>(1, kettle_sam.n_max)) : 0u;
++        return slots;
+     }
+ };
+ 

@@ -1,0 +1,2 @@
+logic	40	11	61	369	279	30308	314	23173	24959	25	271	75370	198	16	28	16	46227	An array has values 1, 4, 9, 16, 25, 36. Explain the rule and give the next five numbers.\nAnswer: The sequence
+copy	50	7	847	830	348	830	364	830	303	2663	8	198	18549	Copy these three lines exactly.\nalpha = sum(x * x for x in values)\nbeta = sum(x * x for x in inputs)\ngamma = sum(x * x for x in targets)\n\nAnswer:\nalpha = sum(

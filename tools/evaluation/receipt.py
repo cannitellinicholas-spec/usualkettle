@@ -31,8 +31,17 @@ def check(plan, prompt, receipt, expected):
     if not isinstance(meta.get("runtime_id"), str) or not meta["runtime_id"].strip():
         return "missing_runtime"
     info = receipt.get("info")
-    if not isinstance(info, list) or len(info) != 1 or not isinstance(info[0], dict) or info[0].get("reason") != "stop":
+    if not isinstance(info, list) or not info or any(
+        not isinstance(step, dict) or step.get("reason") != "stop" for step in info
+    ):
         return "incomplete"
+    # Some OpenCode calls produce a finished, text-free planning step.
+    # Accept that form only with a complete event record and one final text.
+    if len(info) > 1:
+        expected_events = ["step_start", "step_finish"] * (len(info) - 1)
+        expected_events.extend(["step_start", "text", "step_finish"])
+        if receipt.get("kinds") != expected_events:
+            return "ambiguous_steps"
     payload = receipt.get("answer")
     if not isinstance(payload, list) or len(payload) != 1 or not isinstance(payload[0], str):
         return "invalid_output"

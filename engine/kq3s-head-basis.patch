@@ -1,0 +1,32 @@
+--- a/ggml/src/ggml-cpu/kettle-twostage-head.cpp
++++ b/ggml/src/ggml-cpu/kettle-twostage-head.cpp
+@@ -342,6 +342,7 @@
+     size_t  coarse_bytes = 0;
+     bool    use_x8 = false;
+     bool    use_kq3s = false;
++    bool    kq3s_wht = false; // cached weights define the query basis
+     bool    use_kq2 = false;
+     int64_t hot_rows = 0;       // 0 => flat mode; >0 => [0, hot_rows) E8, [hot_rows, V) 1-bit WHT-64
+     void *  coarse_buf = nullptr;
+@@ -568,6 +569,12 @@
+             e->K = K;
+             e->V = V;
+             e->use_kq3s = use_kq3s_cfg;
++            if (e->use_kq3s) {
++                // Match kettle_kq3s_wht_enabled() in ggml-quants.c when the
++                // cached coarse head is encoded. Do not reread per token.
++                const char * mode = std::getenv("KETTLE_KQ3S_WHT");
++                e->kq3s_wht = mode && mode[0] && mode[0] != '0';
++            }
+             e->use_kq2  = use_kq2_cfg;
+             const int64_t req_hot = (!e->use_kq3s && !e->use_kq2 && (K % 128) == 0 && cfg.hot_rows > 0 && cfg.hot_rows < V)
+                 ? static_cast<int64_t>(cfg.hot_rows) : 0;
+@@ -886,7 +893,7 @@
+             if (cfg.stats) {
+                 sc->head_t0 = std::chrono::steady_clock::now();
+             }
+-            if (entry->use_kq3s) {
++            if (entry->use_kq3s && !entry->kq3s_wht) {
+                 ggml_get_type_traits_cpu(GGML_TYPE_Q8_1)->from_float(h, sc->q8_1_wht.data(), K);
+             } else {
+                 kettle_quantize_row_q8_1_wht64(h, sc->q8_1_wht.data(), K);

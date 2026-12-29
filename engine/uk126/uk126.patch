@@ -1,0 +1,463 @@
+--- a/ggml/src/ggml-cpu/repack.cpp
++++ b/ggml/src/ggml-cpu/repack.cpp
+@@ -13,6 +13,18 @@
+ 
+ #if defined(__x86_64__) || defined(_M_X64)
+ #include <emmintrin.h>
++#if defined(__linux__) || defined(__APPLE__)
++#define KETTLE_UK126_PILOT 1
++#include "gguf.h"
++#include <atomic>
++#include <fstream>
++#include <map>
++#include <mutex>
++#include <sstream>
++#include <string>
++#include <vector>
++#include <unordered_map>
++#endif
+ #endif
+ 
+ #include <cmath>
+@@ -4463,6 +4475,215 @@
+     }
+     return 0;
+ }
++#ifdef KETTLE_UK126_PILOT
++// UK-126 lab: CPU-only, one immutable KAT-Coder model per process.
++// Pack the selected payloads into a contiguous arena using 64-byte alignment.
++// The planner reserves the original byte size, even for shorter E8 slots.
++namespace uk126 {
++struct selection {
++    int64_t k = 0, n = 0, count = 0;
++    uint64_t offset = 0;
++    bool hot[256] = {};
++    size_t starts[256] = {};
++    const void * loaded = nullptr;
++    mutable std::atomic<uint64_t> e8_calls{0}, cold_calls{0}, direct_calls{0};
++};
++struct registry {
++    FILE * donor = nullptr;
++    std::mutex lock;
++    std::map<std::string,selection,std::less<>> entries;
++    std::unordered_map<const void *,selection *> by_address;
++    size_t logical = 0, saved = 0, loaded = 0, span = 0;
++
++    registry(const char * path, const char * src) {
++        GGML_ASSERT(path && *path && src && *src && ggml_cpu_has_gfni());
++        const char * wht = getenv("KETTLE_KQ3S_WHT");
++        GGML_ASSERT(!wht || !*wht || *wht == '0');
++        std::ifstream in(path);
++        std::string line, magic, extra;
++        uint64_t length;
++        GGML_ASSERT(std::getline(in,line));
++        std::istringstream header(line);
++        GGML_ASSERT((header >> magic >> length) && magic=="UK126v1" && !(header >> extra));
++        donor = fopen(src,"rb");
++        GGML_ASSERT(donor && fseeko(donor,0,SEEK_END)==0 && ftello(donor)>0 && (uint64_t)ftello(donor)==length);
++        GGML_ASSERT(fseeko(donor,0,SEEK_SET)==0);
++        gguf_context * meta = gguf_init_from_file_ptr(donor, {true,nullptr});
++        GGML_ASSERT(meta);
++        while (std::getline(in,line)) {
++            if (line.empty()) { continue; }
++            std::istringstream row(line);
++            std::string name;
++            GGML_ASSERT(row >> name);
++            int layer=-1;
++            GGML_ASSERT(sscanf(name.c_str(),"blk.%d.",&layer)==1 && layer>=0 && layer<40);
++            const std::string prefix = "blk."+std::to_string(layer)+".ffn_";
++            GGML_ASSERT(name==prefix+"gate_exps.weight" || name==prefix+"up_exps.weight" || name==prefix+"down_exps.weight");
++            auto slot = entries.try_emplace(name);
++            GGML_ASSERT(slot.second);
++            selection & s = slot.first->second;
++            GGML_ASSERT(row >> s.k >> s.n >> s.count >> s.offset);
++            GGML_ASSERT(s.k>0 && s.k<=16384 && !(s.k%128) && s.n>0 && s.n<=16384 && !(s.n%8) && s.count==256);
++            const int64_t tid = gguf_find_tensor(meta,name.c_str());
++            GGML_ASSERT(tid>=0 && gguf_get_tensor_type(meta,tid)==GGML_TYPE_KLAT_E8_128);
++            const auto * shape = gguf_get_tensor_ne(meta,tid);
++            GGML_ASSERT(shape[0]==s.k && shape[1]==s.n && shape[2]==s.count && shape[3]==1);
++            GGML_ASSERT(s.offset==gguf_get_data_offset(meta)+gguf_get_tensor_offset(meta,tid));
++            const uint64_t bytes = (s.k/128)*s.n*s.count*sizeof(block_klat_e8_128);
++            GGML_ASSERT(bytes==gguf_get_tensor_size(meta,tid) && s.offset<=length && bytes<=length-s.offset);
++            int num_hot = 0;
++            while ((row >> std::ws).peek()!=std::char_traits<char>::eof()) {
++                int id;
++                GGML_ASSERT((row >> id) && id>=0 && id<s.count && !s.hot[id]);
++                s.hot[id]=true;
++                num_hot++;
++            }
++            GGML_ASSERT(num_hot>0);
++        }
++        GGML_ASSERT(in.eof() && !in.bad() && !entries.empty());
++        gguf_free(meta);
++        fprintf(stderr,"[uk126] manifest=%zu tensors\n",entries.size());
++    }
++
++    ~registry() {
++        uint64_t hot=0,cold=0,direct_count=0;
++        size_t touched=0;
++        for (const auto & kv:entries) {
++            auto a=kv.second.e8_calls.load(), b=kv.second.cold_calls.load();
++            hot+=a; cold+=b; direct_count+=kv.second.direct_calls.load(); touched+=(a+b)>0;
++        }
++        fprintf(stderr,"[uk126] loaded=%zu/%zu touched=%zu e8_routes=%llu kq_routes=%llu reserved=%zu payload=%zu\n",
++            loaded,entries.size(),touched,(unsigned long long)hot,(unsigned long long)cold,logical,logical-saved);
++        fprintf(stderr,"[uk126] direct_ops=%llu span=%zu\n",(unsigned long long)direct_count,span);
++        if (donor) { fclose(donor); }
++    }
++
++    const selection * lookup(const ggml_tensor * t) const {
++        // The registry is immutable once every selected tensor has been loaded.
++        GGML_ASSERT(loaded==entries.size());
++        const auto it=by_address.find(t->data);
++        if (it==by_address.end()) { return nullptr; }
++        return it->second;
++    }
++
++    bool pack(ggml_tensor * t, const void * data, size_t size) {
++        auto it=entries.find(t->name);
++        if (it==entries.end()) { return false; }
++        std::lock_guard<std::mutex> guard(lock);
++        auto & s=it->second;
++        GGML_ASSERT(!s.loaded && t->type==GGML_TYPE_KQ3S_64 && t->ne[0]==s.k && t->ne[1]==s.n && t->ne[2]==s.count && t->ne[3]==1);
++        const size_t cold=(s.k/64)*s.n*sizeof(block_kq3s_64);
++        const size_t hot=(s.k/128)*s.n*sizeof(block_klat_e8_128);
++        GGML_ASSERT(t->nb[2]==cold && size==s.count*cold && hot<cold);
++        ggml_tensor slice=*t;
++        slice.ne[2]=1;
++        std::vector<block_klat_e8_128> buf(hot/sizeof(block_klat_e8_128));
++        size_t tail=0;
++        for (int64_t i=0;i<s.count;++i) {
++            const size_t payload=s.hot[i]?hot:cold;
++            const size_t start=GGML_PAD(tail,64);
++            GGML_ASSERT(start<=size && payload<=size-start);
++            s.starts[i]=start;
++            tail=start+payload;
++            slice.data=(char *)t->data+start;
++            if (s.hot[i]) {
++                GGML_ASSERT(fseeko(donor,(off_t)(s.offset+i*hot),SEEK_SET)==0);
++                GGML_ASSERT(fread(buf.data(),1,hot,donor)==hot);
++                slice.type=GGML_TYPE_KLAT_E8_128;
++                const int rc=repack_klat_e8_to_x8<QK_KLAT_E8_128,block_klat_e8_128,block_klat_e8_128x8>(&slice,buf.data(),hot);
++                GGML_ASSERT(rc==0);
++                saved+=cold-hot;
++            } else {
++                slice.type=GGML_TYPE_KQ3S_64;
++                GGML_ASSERT(repack_kq3s_64_to_r4k4(&slice,(const char *)data+i*cold,cold)==0);
++            }
++        }
++        s.loaded=t->data;
++        span+=tail;
++        GGML_ASSERT(by_address.emplace(t->data,&s).second);
++        logical+=size;
++        ++loaded;
++        if (loaded==entries.size()) {
++            fprintf(stderr,"[uk126] packed=%zu reserved=%zu payload=%zu\n",loaded,logical,logical-saved);
++            fclose(donor); donor=nullptr;
++        }
++        return true;
++    }
++};
++static registry * instance() {
++    static const char * path=getenv("KETTLE_UK126_MAP");
++    static const char * src=getenv("KETTLE_UK126_E8");
++    if (!path && !src) { return nullptr; }
++    static registry r(path,src);
++    return &r;
++}
++// Decode one token without scanning or materializing 256 expert groups.
++// The quantized inputs live in an arena shared by the worker team.
++// A shared input is rotated once when (and only when) one or more hot
++// experts were selected. Per-expert rows need exactly one basis each.
++static void direct(const selection &pick, const ggml_compute_params *params, ggml_tensor * dst,
++                   char * plain, char * rotated, size_t row, ggml_from_float_t convert) {
++    const ggml_tensor * w=dst->src[0], * x=dst->src[1], * ids=dst->src[2];
++    const int ith=params->ith, nth=params->nth;
++    const int count=(int)ids->ne[0];
++    const int64_t k=pick.k, n=pick.n;
++    const bool shared=x->ne[1]==1;
++    int selected[32];
++    int e8=0, kq=0;
++    for (int i=0;i<count;++i) {
++        const int id=*(const int32_t *)((const char *)ids->data+i*ids->nb[0]);
++        GGML_ASSERT(id>=-1 && id<pick.count);
++        selected[i]=id;
++        if (id>=0) { pick.hot[id]?++e8:++kq; }
++    }
++    if (!ith) {
++        if (e8) pick.e8_calls.fetch_add(e8,std::memory_order_relaxed);
++        if (kq) pick.cold_calls.fetch_add(kq,std::memory_order_relaxed);
++        pick.direct_calls.fetch_add(1,std::memory_order_relaxed);
++    }
++    if (shared) {
++        if (kq && !ith) { convert((const float *)x->data,plain,k); }
++        if (e8 && ith==(nth==1 ? 0:1)) {
++            kettle_quantize_row_q8_1_wht64((const float *)x->data,rotated,k);
++        }
++    } else {
++        for (int i=ith;i<count;i+=nth) {
++            const int id=selected[i];
++            if (id<0) { continue; }
++            const float * in=(const float *)((const char *)x->data+i*x->nb[1]);
++            if (pick.hot[id]) {
++                kettle_quantize_row_q8_1_wht64(in,rotated+i*row,k);
++            } else {
++                convert(in,plain+i*row,k);
++            }
++        }
++    }
++    ggml_barrier(params->threadpool);
++    for (int i=0;i<count;++i) {
++        float * out=(float *)((char *)dst->data+i*dst->nb[1]);
++        const int id=selected[i];
++        if (id<0) {
++            if (!ith) { memset(out,0,n*sizeof(float)); }
++            continue;
++        }
++        const bool hot=pick.hot[id];
++        const int lane=hot?8:4;
++        const int64_t lo=((ith*n/nth+lane-1)/lane)*lane;
++        const int64_t hi=(((ith+1)*n/nth+lane-1)/lane)*lane;
++        if (lo>=hi) { continue; }
++        const char * weights=(const char *)w->data+pick.starts[id];
++        const int act=shared?0:i;
++        if (hot) {
++            ggml_gemv_klat_e8_128_8x4_q8_1(k,out+lo,n,
++                 weights+lo*(k/128)*sizeof(block_klat_e8_128),rotated+act*row,1,hi-lo);
++        } else {
++            ggml_gemv_kq3s_64_4x4_q8_1(k,out+lo,n,
++                 weights+lo*w->nb[1],plain+act*row,1,hi-lo);
++        }
++    }
++}
++} // namespace uk126
++#endif
+ #endif
+ 
+ namespace ggml::cpu::repack {
+@@ -4572,6 +4793,9 @@
+ 
+ #if defined(__x86_64__) || defined(_M_X64)
+ template <> int repack<block_kq3s_64, 4, 4>(struct ggml_tensor * t, const void * data, size_t data_size) {
++#ifdef KETTLE_UK126_PILOT
++    if (auto * r = uk126::instance(); r && r->pack(t, data, data_size)) { return 0; }
++#endif
+     return repack_kq3s_64_to_r4k4(t, data, data_size);
+ }
+ template <> int repack<block_kq2_64s, 4, 8>(struct ggml_tensor * t, const void * data, size_t data_size) {
+@@ -4949,6 +5173,11 @@
+                     const size_t  nbw1  = ggml_row_size(PARAM_TYPE, ne10);
+ 
+                     size = ggml_row_size(PARAM_TYPE, ggml_nelements(op->src[1]));
++#ifdef KETTLE_UK126_PILOT
++                    if constexpr (is_kq3s_64) {
++                        if (uk126::instance()) { size += GGML_PAD(size,64); }
++                    }
++#endif
+                     size = GGML_PAD(size, sizeof(int64_t)); // + padding for next block.
+ 
+                     const size_t sizeof_mmid_row_mapping = sizeof(int64_t);
+@@ -5264,6 +5493,35 @@
+         GGML_ASSERT(params->wsize >= meta_end_off);
+ 
+         auto * wdata          = (char *)params->wdata;
++        const bool * hot_ids = nullptr;
++        char * rotated = nullptr;
++        size_t mixed_extra = 0;
++#ifdef KETTLE_UK126_PILOT
++        const uk126::selection * pick = nullptr;
++        if constexpr (is_kq3s_64) {
++            if (auto * r = uk126::instance()) { pick = r->lookup(src0); }
++            if (pick) {
++                GGML_ASSERT(n_as==pick->count && ne10==pick->k && ne01==pick->n);
++                hot_ids = pick->hot;
++                mixed_extra = GGML_PAD(nbw3,64);
++                GGML_ASSERT(params->wsize >= mixed_extra + meta_end_off);
++                rotated = wdata;
++                wdata += mixed_extra;
++                if (ne12==1 && n_ids<=32 && (ne11==1 || ne11==n_ids)) {
++                    uk126::direct(*pick,params,dst,wdata,rotated,nbw1,from_float);
++                    return;
++                }
++            }
++        }
++#endif
++        const auto blk_count = [&](int64_t a, int64_t nr) {
++            if constexpr (is_kq3s_64) {
++                if (hot_ids && hot_ids[a]) {
++                    return nr/4 + ((nr%4>=2 && mmid_pad2_enabled()) ? 1 : 0);
++                }
++            }
++            return mmid_blk4_count(nr);
++        };
+         auto * wdata_src1_end = (char *)wdata + GGML_PAD(nbw3, sizeof(int64_t));
+ 
+         auto * matrix_row_counts = (int64_t *) (wdata_src1_end);                                            // [n_as]
+@@ -5272,11 +5530,40 @@
+         char * packed4_buf = wdata + GGML_PAD(meta_end_off, 64);
+         GGML_UNUSED(packed4_buf);
+ 
+-        // src1: float32 => param type
+-        for (int64_t i12 = 0; i12 < ne12; ++i12) {
+-            for (int64_t i11 = ith; i11 < ne11; i11 += nth) {
++        // Parallelize shared input quantization over tokens on prefill.
++        const bool token_parallel = hot_ids && ne11==1;
++        for (int64_t i12 = token_parallel?ith:0; i12 < ne12; i12+=(token_parallel?nth:1)) {
++            for (int64_t i11 = token_parallel?0:ith; i11 < ne11; i11+=nth) {
+                 const float * src_row = (const float *) ((const char *) src1->data + i12 * nb12 + i11 * nb11);
+                 void *        dst_row = (void *) (wdata + i12 * nbw2 + i11 * nbw1);
++#ifdef KETTLE_UK126_PILOT
++                if constexpr (is_kq3s_64) {
++                    if (pick) {
++                        // Down projection usually supplies a distinct row per selected expert.
++                        // Up and gate share a row across experts, so prepare both bases there.
++                        if (ne11==n_ids) {
++                            const int32_t expert=*(const int32_t *)((const char *)ids->data+i12*ids->nb[1]+i11*ids->nb[0]);
++                            GGML_ASSERT(expert>=-1 && expert<n_as);
++                            if (expert==-1) { continue; }
++                            if (hot_ids[expert]) {
++                                kettle_quantize_row_q8_1_wht64(src_row,rotated+i12*nbw2+i11*nbw1,ne10);
++                                continue;
++                            }
++                        } else {
++                            bool any_hot=false, any_cold=false;
++                            for (int64_t a=i11;a<n_ids;a+=ne11) {
++                                const int32_t expert=*(const int32_t *)((const char *)ids->data+i12*ids->nb[1]+a*ids->nb[0]);
++                                GGML_ASSERT(expert>=-1 && expert<n_as);
++                                if (expert>=0) {
++                                    if (hot_ids[expert]) { any_hot=true; } else { any_cold=true; }
++                                }
++                            }
++                            if (any_hot) { kettle_quantize_row_q8_1_wht64(src_row,rotated+i12*nbw2+i11*nbw1,ne10); }
++                            if (!any_cold) { continue; }
++                        }
++                    }
++                }
++#endif
+                 if constexpr (NEEDS_WHT64) {
+ #if defined(__x86_64__) || defined(_M_X64)
+                     kettle_quantize_row_q8_1_wht64(src_row, dst_row, ne10);
+@@ -5313,7 +5600,15 @@
+ 
+             expert_blk4_off[0] = 0;
+             for (int cur_a = 0; cur_a < n_as; ++cur_a) {
+-                expert_blk4_off[cur_a + 1] = expert_blk4_off[cur_a] + mmid_blk4_count(matrix_row_counts[cur_a]);
++                expert_blk4_off[cur_a + 1] = expert_blk4_off[cur_a] + blk_count(cur_a, matrix_row_counts[cur_a]);
++#ifdef KETTLE_UK126_PILOT
++                if constexpr (is_kq3s_64) {
++                    if (pick && matrix_row_counts[cur_a]) {
++                        (hot_ids[cur_a] ? pick->e8_calls : pick->cold_calls).fetch_add(
++                            matrix_row_counts[cur_a],std::memory_order_relaxed);
++                    }
++                }
++#endif
+             }
+         }
+ 
+@@ -5324,18 +5619,19 @@
+         if constexpr (PARAM_TYPE == GGML_TYPE_Q8_1) {
+             const int64_t total_blk4 = expert_blk4_off[n_as];
+             if (total_blk4 > 0) {
+-                GGML_ASSERT(GGML_PAD(meta_end_off, 64) + (size_t) total_blk4 * 4 * nbw1 <= params->wsize);
++                GGML_ASSERT(mixed_extra + GGML_PAD(meta_end_off, 64) + (size_t) total_blk4 * 4 * nbw1 <= params->wsize);
+                 for (int cur_a = 0; cur_a < n_as; ++cur_a) {
+                     const int64_t g_base = expert_blk4_off[cur_a];
+                     const int64_t cne1   = matrix_row_counts[cur_a];
+-                    const int64_t ng     = mmid_blk4_count(cne1);
++                    const int64_t ng     = blk_count(cur_a, cne1);
++                    const char * rows_base = hot_ids && hot_ids[cur_a] ? rotated : wdata;
+                     for (int64_t k = 0; k < ng; ++k) {
+                         if ((g_base + k) % nth != ith) { continue; }
+                         const block_q8_1 * rows4[4];
+                         for (int t = 0; t < 4; ++t) {
+                             const int64_t idx = (k * 4 + t < cne1) ? (k * 4 + t) : (k * 4);
+                             const struct mmid_row_mapping rm = MMID_MATRIX_ROW(cur_a, idx);
+-                            rows4[t] = (const block_q8_1 *) (wdata + (rm.i1 % ne11) * nbw1 + rm.i2 * nbw2);
++                            rows4[t] = (const block_q8_1 *) (rows_base + (rm.i1 % ne11) * nbw1 + rm.i2 * nbw2);
+                         }
+                         void * dst4 = (void *) (packed4_buf + (size_t) (g_base + k) * 4 * nbw1);
+                         if constexpr (INTER_SIZE == 32) { kettle_repack_q8_1_to_4x32(rows4, dst4, ne10); }
+@@ -5356,6 +5652,14 @@
+             }
+ 
+             const auto * src0_cur = (const char *) src0->data + cur_a*nb02;
++#ifdef KETTLE_UK126_PILOT
++            if constexpr (is_kq3s_64) {
++                if (pick) { src0_cur=(const char *)src0->data + pick->starts[cur_a]; }
++            }
++#endif
++            const bool is_hot = hot_ids && hot_ids[cur_a];
++            const int64_t lanes = is_hot ? 8 : NB_COLS;
++            const char * rows_base = is_hot ? rotated : wdata;
+ 
+             //const int64_t nr0 = ne01; // src0 rows
+             const int64_t nr1 = cne1; // src1 rows
+@@ -5364,8 +5668,8 @@
+             int64_t src0_cur_end   = ((ith + 1) * ne01) / nth;
+ 
+             // Align boundaries to NB_COLS - round up to ensure all data is included
+-            src0_cur_start = (src0_cur_start % NB_COLS) ? src0_cur_start + NB_COLS - (src0_cur_start % NB_COLS) : src0_cur_start;
+-            src0_cur_end   = (src0_cur_end   % NB_COLS) ? src0_cur_end   + NB_COLS - (src0_cur_end   % NB_COLS) : src0_cur_end;
++            src0_cur_start = ((src0_cur_start+lanes-1)/lanes)*lanes;
++            src0_cur_end   = ((src0_cur_end+lanes-1)/lanes)*lanes;
+             if (src0_cur_end > ne01) {
+                 src0_cur_end = ne01;
+             }
+@@ -5377,7 +5681,7 @@
+             int64_t ir1 = 0;
+ #if defined(__x86_64__) || defined(_M_X64)
+             if constexpr (PARAM_TYPE == GGML_TYPE_Q8_1) {
+-                const int64_t ng = mmid_blk4_count(nr1);
++                const int64_t ng = blk_count(cur_a,nr1);
+                 const char * packed4_cur = packed4_buf + (size_t) expert_blk4_off[cur_a] * 4 * nbw1;
+                 constexpr int64_t TILE_NC = 128; // multiple of NB_COLS (4 & 8); 2 KiB L1 stack scatter buffer
+                 alignas(32) float tmp_out[4 * TILE_NC];
+@@ -5392,9 +5696,18 @@
+                     const char * src1_blk4 = packed4_cur + (size_t) g * 4 * nbw1;
+                     for (int64_t col0 = src0_cur_start; col0 < src0_cur_end; col0 += TILE_NC) {
+                         const int64_t cur_nc = MIN(TILE_NC, src0_cur_end - col0);
+-                        gemm<BLOC_TYPE, INTER_SIZE, NB_COLS, PARAM_TYPE>(
+-                            ne00, tmp_out, (size_t) cur_nc,
+-                            src0_cur + col0 * nb01, src1_blk4, can_pad4_single ? n_valid : 4, (int) cur_nc);
++#ifdef KETTLE_UK126_PILOT
++                        if (is_hot) {
++                            const size_t row_bytes = (ne00/128)*sizeof(block_klat_e8_128);
++                            ggml_gemm_klat_e8_128_8x4_q8_1(ne00, tmp_out, (size_t)cur_nc,
++                                src0_cur + col0 * row_bytes, src1_blk4, n_valid, (int)cur_nc);
++                        } else
++#endif
++                        {
++                            gemm<BLOC_TYPE, INTER_SIZE, NB_COLS, PARAM_TYPE>(
++                                ne00, tmp_out, (size_t) cur_nc,
++                                src0_cur + col0 * nb01, src1_blk4, can_pad4_single ? n_valid : 4, (int) cur_nc);
++                        }
+                         for (int t = 0; t < n_valid; ++t) {
+                             memcpy(dst4[t] + col0, tmp_out + (size_t) t * (size_t) cur_nc, (size_t) cur_nc * sizeof(float));
+                         }
+@@ -5403,7 +5716,7 @@
+                 ir1 = MIN(nr1, ng * 4);
+                 if constexpr (is_kq3s_64) {
+                     const int64_t rem = nr1 - ir1;
+-                    if (mmid_block2_enabled() && (rem == 2 || rem == 3)) {
++                    if (!is_hot && mmid_block2_enabled() && (rem == 2 || rem == 3)) {
+                         float * s_ptrs[3];
+                         const void * vy_ptrs[3];
+                         for (int t = 0; t < rem; ++t) {
+@@ -5431,7 +5744,16 @@
+                 const int64_t i1 = id;               // selected expert index
+                 const int64_t i2 = i12;              // row
+ 
+-                const auto * src1_col = (const char *) wdata + (i11 * nbw1 + i12 * nbw2);
++                const auto * src1_col = rows_base + (i11 * nbw1 + i12 * nbw2);
++#ifdef KETTLE_UK126_PILOT
++                if (is_hot) {
++                    const size_t row_bytes = (ne00/128)*sizeof(block_klat_e8_128);
++                    ggml_gemv_klat_e8_128_8x4_q8_1(ne00,
++                        (float *)((char *)dst->data + (i1*nb1+i2*nb2)) + src0_cur_start, ne01,
++                        src0_cur + src0_cur_start * row_bytes, src1_col, 1, src0_cur_end - src0_cur_start);
++                    continue;
++                }
++#endif
+ 
+                 gemv<BLOC_TYPE, INTER_SIZE, NB_COLS, PARAM_TYPE>(
+                     ne00, (float *) ((char *) dst->data + (i1 * nb1 + i2 * nb2)) + src0_cur_start, ne01,

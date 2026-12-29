@@ -71,7 +71,7 @@
     ],
     "ggml/src/ggml-cpu/ggml-cpu.c": [
       "ea128cabf521f188486c05727c1fc5e2801aa4dbf5b2c6162bb45e87420d9b41",
-      "757ca2b58641a50767d7fd16bddb69e9fb9ee039289908c8e082aa97308e330f"
+      "7614d076833f698940e743400ead8f0e87d818ef08e0a85a0243cb89fb8c2bd7"
     ],
     "ggml/src/ggml-cpu/ggml-cpu.cpp": [
       "1c014abae3d5c968acce9acc45c97038f64731db1b4a3a2217edf078d7df395e",
@@ -87,7 +87,7 @@
     ],
     "ggml/src/ggml-cpu/kettle-twostage-head.cpp": [
       null,
-      "4907e0868a35961bd29b0d68e2c72e011f561542bbe70d72d944b41a2cbac103"
+      "be72d16d1deb718528f14d71cbd5c97e573f11f13e60fe7d45e60b0213852298"
     ],
     "ggml/src/ggml-cpu/kettle-twostage-head.h": [
       null,
@@ -99,7 +99,7 @@
     ],
     "ggml/src/ggml-cpu/ops.cpp": [
       "f079c68eadf827e48477024fa7dd730606349a35f6db6bd0a3736b81b3f85ca7",
-      "9dc8ff80e28110fb8aa201f018cd6322a1a3844a3aa98d2443c5d74cd71cf3ac"
+      "df6c00cd5a7bc68566f178e3b4827bdbdfed30439a1f80adc9f478642c40e999"
     ],
     "ggml/src/ggml-cpu/q3k_r4_prototype.hpp": [
       null,
@@ -115,7 +115,7 @@
     ],
     "ggml/src/ggml-cpu/repack.cpp": [
       "7eab913f56d2aee7b424c7c47cf0d9eebf8f25b4866429b1e8f3ff4c7ca8f503",
-      "71ac4e2df0511b94294f061b21664d717458ef9a4eb8cf2faf23fdccc8083169"
+      "7db79448949b0b22810ffa04d2813f38cd01eb0bb1bdd3e10fd7bce400741ca8"
     ],
     "ggml/src/ggml-cpu/repack.h": [
       "d392cb13586c8c9177f6a0f75a75936882d09b9a70e6d989cedb3dd79f3c752a",
@@ -208,6 +208,10 @@
     "tools/server/slot-fingerprint.h": [
       null,
       "d526f6bee0d22204f77ec37a8f038cf838eb3413b6017e3f05f69cf849e64b86"
+    ],
+    "common/ngram-map.cpp": [
+      "e216b3a607204e75d1c9a2e9c61473b5d3abdc95c794d55c6e62ced7f7f1aed7",
+      "e9de0bda7055a92afa3f22770a4d4f6577568a11a3441d19f6f4f1877197bc01"
     ]
   }
 }
