@@ -104,6 +104,34 @@ def probe_git_provenance(repo_root: Path) -> Dict[str, Any]:
         return {"git_commit": "release-source", "git_dirty": False}
 
 
+def collect_hwmon_sensors(hwmon_root: Path) -> Dict[str, Any]:
+    """Read coretemp-class hwmon sensors. pwmN files only; pwmN_enable must not crash."""
+    sensors: Dict[str, Any] = {}
+    if not hwmon_root.is_dir():
+        return sensors
+    for d in sorted(hwmon_root.iterdir()):
+        name = read_first_line(d / "name")
+        if not name:
+            continue
+        if name in ("coretemp", "k10temp", "x86_pkg_temp", "dell_smm"):
+            entry: Dict[str, Any] = {}
+            for tf in sorted(d.glob("temp*_input")):
+                val = read_first_line(tf)
+                if val.lstrip("-").isdigit():
+                    entry[tf.name] = round(int(val) / 1000.0, 2)
+            for pf in sorted(d.glob("pwm*")):
+                if re.fullmatch(r"pwm\d+", pf.name):
+                    val = read_first_line(pf)
+                    if val.isdigit():
+                        entry[pf.name] = int(val)
+            for ff in sorted(d.glob("fan*_input")):
+                val = read_first_line(ff)
+                if val.isdigit():
+                    entry[ff.name] = int(val)
+            sensors[name] = entry
+    return sensors
+
+
 def snapshot_os_telemetry() -> Dict[str, Any]:
     """Capture unprivileged swap counters, THP/AnonHugePages, governor/EPP, throttle count, and sensors."""
     snap: Dict[str, Any] = {
@@ -161,28 +189,7 @@ def snapshot_os_telemetry() -> Dict[str, Any]:
                     snap["microcode"] = line.split(":", 1)[-1].strip()
                     break
 
-        hwmon_root = Path("/sys/class/hwmon")
-        if hwmon_root.is_dir():
-            for d in sorted(hwmon_root.iterdir()):
-                name = read_first_line(d / "name")
-                if not name:
-                    continue
-                if name in ("coretemp", "k10temp", "x86_pkg_temp", "dell_smm"):
-                    entry: Dict[str, Any] = {}
-                    for tf in sorted(d.glob("temp*_input")):
-                        val = read_first_line(tf)
-                        if val.lstrip("-").isdigit():
-                            entry[tf.name] = round(int(val) / 1000.0, 2)
-                    for pf in sorted(d.glob("pwm*")):
-                        if pf.name.fullmatch(r"pwm\d+"):
-                            val = read_first_line(pf)
-                            if val.isdigit():
-                                entry[pf.name] = int(val)
-                    for ff in sorted(d.glob("fan*_input")):
-                        val = read_first_line(ff)
-                        if val.isdigit():
-                            entry[ff.name] = int(val)
-                    snap["sensors"][name] = entry
+        snap["sensors"].update(collect_hwmon_sensors(Path("/sys/class/hwmon")))
 
     elif sys.platform == "darwin":
         snap["governor"] = "macos-managed"
@@ -493,6 +500,7 @@ def parse_dualbus_stdout(stdout: str) -> Dict[str, Any]:
         conc_gpu = float(cg.group(1))
         conc_cpu = float(cc.group(1))
         out = {
+            "rate_unit": "chunks/s",
             "overlap_pct": float(ov.group(1)),
             "solo_gpu_tps": solo_gpu,
             "solo_cpu_tps": float(sc.group(1)),
@@ -590,15 +598,15 @@ def render_reddit_markdown(rep: Dict[str, Any]) -> str:
 
     # Table 4: Optional Dual-Bus SSE
     db = rep.get("dualbus_sse") or {}
-    if db.get("overlap_pct"):
+    if "overlap_pct" in db:
         lines.extend(
             [
                 f'#### 4. Dual-Bus Matched-Window SSE Coexistence (`{db["overlap_pct"]:.1f}%` Active Overlap)',
-                "| Stream | Solo tok/s | Concurrent tok/s | Delta | ITL p50 / p95 |",
+                "| Stream | Solo chunks/s | Concurrent chunks/s | Delta | ITL p50 / p95 |",
                 "|---|---:|---:|---:|---:|",
-                f'| **GPU (`:18081`)** | `{db["solo_gpu_tps"]:.2f}` | **{db["conc_gpu_tps"]:.2f}** | `{db["gpu_delta_pct"]:+.2f}%` | `{db["gpu_itl_p50_p95_ms"][0]:.1f} / {db["gpu_itl_p50_p95_ms"][1]:.1f} ms` |',
-                f'| **CPU (`:18082`)** | `{db["solo_cpu_tps"]:.2f}` | **{db["conc_cpu_tps"]:.2f}** | `{db["cpu_delta_pct"]:+.2f}%` | `{db["cpu_itl_p50_p95_ms"][0]:.1f} / {db["cpu_itl_p50_p95_ms"][1]:.1f} ms` |',
-                f'| **Combined Net** | `{db["solo_gpu_tps"]:.2f}` | **{db["combined_tps"]:.2f}** | **`{db["net_gain_tps"]:+.2f} tok/s`** | Zero swap / zero throttle |',
+                f'| **GPU** | `{db["solo_gpu_tps"]:.2f}` | **{db["conc_gpu_tps"]:.2f}** | `{db["gpu_delta_pct"]:+.2f}%` | `{db["gpu_itl_p50_p95_ms"][0]:.1f} / {db["gpu_itl_p50_p95_ms"][1]:.1f} ms` |',
+                f'| **CPU** | `{db["solo_cpu_tps"]:.2f}` | **{db["conc_cpu_tps"]:.2f}** | `{db["cpu_delta_pct"]:+.2f}%` | `{db["cpu_itl_p50_p95_ms"][0]:.1f} / {db["cpu_itl_p50_p95_ms"][1]:.1f} ms` |',
+                f'| **Combined Net** | `{db["solo_gpu_tps"]:.2f}` | **{db["combined_tps"]:.2f}** | **`{db["net_gain_tps"]:+.2f} chunks/s`** | See telemetry checks |',
                 "",
             ]
         )
@@ -611,14 +619,30 @@ def main() -> int:
     ap.add_argument("--build-dir", default="build", help="CMake build directory containing kettle-tune & kettle-bench")
     ap.add_argument("--out-json", default="report.json", help="Output JSON report path")
     ap.add_argument("--out-md", default="REDDIT_TABLE.md", help="Output Reddit/HN Markdown table path")
-    ap.add_argument("--thermal-abort", type=float, default=82.0, help="Package temperature abort limit in C")
+    thermal_default = 78.0
+    ap.add_argument("--thermal-abort", type=float, default=thermal_default, help="Package temperature abort limit in C (default 78, max 80)")
+    ap.add_argument("--min-overlap-pct", type=float, default=95.0, help="Minimum matched SSE overlap when --with-dualbus is set")
     ap.add_argument("--quick", action="store_true", help="Smoke test mode (tagged SMOKE_TEST, not for leaderboard)")
     ap.add_argument("--skip-bench", action="store_true", help="Run kettle-tune only (skip kettle-bench)")
-    ap.add_argument("--with-dualbus", action="store_true", help="Also run tools/bench_dualbus.py against live :18081/:18082")
-    ap.add_argument("--gpu-url", default="http://127.0.0.1:18081")
-    ap.add_argument("--cpu-url", default="http://127.0.0.1:18082")
+    ap.add_argument("--with-dualbus", action="store_true", help="Run the live dual-bus probe in an exclusive window")
+    ap.add_argument("--gpu-url")
+    ap.add_argument("--cpu-url")
+    ap.add_argument("--gpu-model")
+    ap.add_argument("--cpu-model")
     ap.add_argument("--dualbus-window-s", type=float, default=12.0)
     args = ap.parse_args()
+    if not 0 < args.thermal_abort <= 80 or not 95 <= args.min_overlap_pct <= 100:
+        ap.error("Thermal cutoff must be in (0,80] C and overlap in [95,100] percent")
+    if args.with_dualbus:
+        if args.quick or args.skip_bench or not 1 <= args.dualbus_window_s <= 120:
+            ap.error("Live overlap measurement requires a full run and a window of 1 to 120 seconds")
+        if not all([args.gpu_url, args.cpu_url, args.gpu_model, args.cpu_model]):
+            ap.error("--with-dualbus requires both URLs and both model IDs")
+        if args.gpu_model == args.cpu_model or args.gpu_url.rstrip("/") == args.cpu_url.rstrip("/"):
+            ap.error("Expected distinct CPU and GPU services")
+        from evaluation.live_guard import inspect_endpoint
+        inspect_endpoint(args.gpu_url, args.gpu_model)
+        inspect_endpoint(args.cpu_url, args.cpu_model)
 
     repo_root = Path(__file__).resolve().parent.parent
     build_dir = Path(args.build_dir)
@@ -631,6 +655,12 @@ def main() -> int:
 
     print("=== TrueLine v1.0 Anti-Cheat Suite: Pre-Flight Telemetry Snapshot ===")
     pre_snap = snapshot_os_telemetry()
+    if args.with_dualbus or not args.quick:
+        if sys.platform.startswith("linux"):
+            from kettle_cli import read_linux_package_temp_c
+            package_c, _ = read_linux_package_temp_c()
+            if not 0 < package_c < args.thermal_abort or pre_snap["swap_used_gib"] != 0:
+                ap.error("Cannot start a measured run with missing or hot CPU telemetry or swap in use")
     dimm_info = probe_dimm_flex_mode()
     prov = probe_git_provenance(repo_root)
     prov["kettle_tune_sha256"] = sha256_file(tune_bin)
@@ -681,6 +711,12 @@ def main() -> int:
 
     dualbus_parsed: Dict[str, Any] = {}
     if args.with_dualbus:
+        if sys.platform.startswith("linux"):
+            package_c, _ = read_linux_package_temp_c()
+            if not 0 < package_c < args.thermal_abort or snapshot_os_telemetry()["swap_used_gib"] != 0:
+                ap.error("Host no longer ready for dual-bus load")
+        inspect_endpoint(args.gpu_url, args.gpu_model)
+        inspect_endpoint(args.cpu_url, args.cpu_model)
         db_cmd = [
             sys.executable,
             str(repo_root / "tools" / "bench_dualbus.py"),
@@ -704,13 +740,26 @@ def main() -> int:
     # Anti-Cheat Verification Rules
     sram_mib = float(hw_sec.get("total_on_die_sram_mib", 0.0))
     min_ring_mib = min((r["ring_mib"] for r in bench_parsed.get("cold_moe_ring", [])), default=0.0)
-    sram_bypass_ok = (not bench_parsed.get("cold_moe_ring")) or (min_ring_mib >= 2.0 * sram_mib)
+    sram_bypass_ok = sram_mib > 0 and min_ring_mib >= 2.0 * sram_mib
     pswpout_delta = int(post_snap["pswpout"]) - int(pre_snap["pswpout"])
     swap_delta_gib = round(float(post_snap["swap_used_gib"]) - float(pre_snap["swap_used_gib"]), 4)
-    zero_swap_ok = (pswpout_delta == 0) and (swap_delta_gib <= 0.01)
+    zero_swap_ok = (pswpout_delta == 0 and pre_snap["pswpin"] == post_snap["pswpin"]
+                    and pre_snap["swap_used_gib"] == post_snap["swap_used_gib"] == 0)
     throttle_delta = int(post_snap["package_throttle_count"]) - int(pre_snap["package_throttle_count"])
-    thermal_ok = (not bool((cfg.get("meta") or {}).get("thermal_aborted", False))) and (throttle_delta == 0)
-    corr_ok = args.skip_bench or bool(bench_parsed.get("correctness_passed", False))
+    peak_temp_c = max(
+        float(tl_sec.get("peak_observed_temp_c", -1.0)),
+        float(bench_parsed.get("start_temp_c", -1.0)),
+        float(bench_parsed.get("end_temp_c", -1.0)),
+    )
+
+    thermal_ok = (not bool((cfg.get("meta") or {}).get("thermal_aborted", False))
+                  and throttle_delta == 0 and 0 < peak_temp_c < args.thermal_abort)
+    corr_ok = not args.skip_bench and bool(bench_parsed.get("correctness_passed", False))
+    overlap_pct = dualbus_parsed.get("overlap_pct")
+    if args.with_dualbus:
+        overlap_ok = type(overlap_pct) in (int, float) and args.min_overlap_pct <= overlap_pct <= 100
+    else:
+        overlap_ok = True
 
     checks = {
         "full_benchmark_mode": not args.quick,
@@ -718,6 +767,7 @@ def main() -> int:
         "cold_ring_exceeds_2x_sram": sram_bypass_ok,
         "zero_swap_contamination": zero_swap_ok,
         "zero_thermal_throttling": thermal_ok,
+        "dualbus_overlap_gate": overlap_ok,
     }
     if args.quick:
         ac_status = "SMOKE_TEST_NOT_FOR_LEADERBOARD"
@@ -725,12 +775,6 @@ def main() -> int:
         ac_status = "VERIFIED_TRUELINE_V1"
     else:
         ac_status = "UNVERIFIED_CHECK_WARNINGS"
-
-    peak_temp_c = max(
-        float(tl_sec.get("peak_observed_temp_c", -1.0)),
-        float(bench_parsed.get("start_temp_c", -1.0)),
-        float(bench_parsed.get("end_temp_c", -1.0)),
-    )
 
     report: Dict[str, Any] = {
         "schema_version": "trueline-suite-v1.0",
@@ -800,7 +844,7 @@ def main() -> int:
 
     print(f"\n[OK] Wrote TrueLine JSON report: {out_json} (seal {report['anticheat']['seal_sha256'][:16]})")
     print(f"[OK] Wrote Reddit/HN scorecard: {out_md}")
-    return 0
+    return 0 if (args.quick and not args.with_dualbus) or all(checks.values()) else 2
 
 
 if __name__ == "__main__":

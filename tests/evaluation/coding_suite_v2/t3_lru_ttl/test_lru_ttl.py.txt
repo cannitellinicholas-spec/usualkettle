@@ -1,0 +1,81 @@
+import unittest
+from lru_ttl import LruTtlCache
+
+
+class TestLruTtl(unittest.TestCase):
+    def test_lru_and_ttl_both_expired(self):
+        t = [0.0]
+        c = LruTtlCache(2, clock=lambda: t[0])
+        c.put("a", 1, ttl=10.0)
+        c.put("b", 2, ttl=5.0)
+        self.assertEqual(c.get("a"), 1)
+        c.put("c", 3, ttl=10.0)
+        self.assertIsNone(c.get("b"))
+        t[0] = 11.0
+        self.assertIsNone(c.get("a"))
+        st = c.stats()
+        self.assertEqual(st["hits"], 1)
+        self.assertEqual(st["misses"], 2)
+        self.assertGreaterEqual(st["evictions"], 1)
+        # Both 'a' and 'c' were inserted at t=0.0 with ttl=10.0, so both are expired at t=11.0.
+        self.assertEqual(st["size"], 0)
+
+    def test_staggered_expiry_one_survivor(self):
+        t = [0.0]
+        c = LruTtlCache(2, clock=lambda: t[0])
+        c.put("a", 1, ttl=10.0)
+        c.put("c", 3, ttl=20.0)
+        t[0] = 11.0
+        st = c.stats()
+        self.assertEqual(st["size"], 1)
+        self.assertIsNone(c.get("a"))
+        self.assertEqual(c.get("c"), 3)
+        self.assertEqual(c.stats()["size"], 1)
+
+    def test_live_size_before_expired_read(self):
+        t = [0.0]
+        c = LruTtlCache(2, clock=lambda: t[0])
+        c.put("x", 99, ttl=5.0)
+        self.assertEqual(c.stats()["size"], 1)
+        t[0] = 6.0
+        # Must report 0 live entries BEFORE any expired-key get("x") call.
+        self.assertEqual(c.stats()["size"], 0)
+
+    def test_put_existing_key_updates_value_and_ttl(self):
+        t = [0.0]
+        c = LruTtlCache(2, clock=lambda: t[0])
+        c.put("a", 1, ttl=5.0)
+        t[0] = 3.0
+        c.put("a", 2, ttl=10.0)
+        t[0] = 7.0
+        self.assertEqual(c.get("a"), 2)
+        self.assertEqual(c.stats()["size"], 1)
+
+    def test_get_advances_recency_for_lru(self):
+        t = [0.0]
+        c = LruTtlCache(2, clock=lambda: t[0])
+        c.put("a", 1, ttl=100.0)
+        c.put("b", 2, ttl=100.0)
+        self.assertEqual(c.get("a"), 1)  # 'a' is now MRU, 'b' is LRU
+        c.put("c", 3, ttl=100.0)         # must evict 'b', not 'a'
+        self.assertIsNone(c.get("b"))
+        self.assertEqual(c.get("a"), 1)
+        self.assertEqual(c.get("c"), 3)
+
+    def test_missing_key_returns_default_and_counts_miss(self):
+        c = LruTtlCache(2, clock=lambda: 0.0)
+        self.assertEqual(c.get("missing", default="fallback"), "fallback")
+        st = c.stats()
+        self.assertEqual(st["misses"], 1)
+        self.assertEqual(st["hits"], 0)
+        self.assertEqual(st["size"], 0)
+
+    def test_ttl_zero_instant_expiry(self):
+        c = LruTtlCache(2, clock=lambda: 5.0)
+        c.put("z", 42, ttl=0.0)
+        self.assertIsNone(c.get("z"))
+        self.assertEqual(c.stats()["size"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -13,6 +13,20 @@ namespace kettle {
 namespace {
 
 #if defined(__x86_64__) || defined(_M_X64)
+// Same MXCSR RAII as ops.cpp KettleFtzGuard. MXCSR is per-thread, so this must
+// be constructed inside each worker callback, not only on the dispatching thread.
+struct KettleFtzGuard {
+    unsigned int saved_mxcsr;
+    KettleFtzGuard() noexcept : saved_mxcsr(_mm_getcsr()) {
+        _mm_setcsr(saved_mxcsr | 0x8040u); // FTZ (bit 15) + DAZ (bit 6)
+    }
+    ~KettleFtzGuard() noexcept {
+        _mm_setcsr(saved_mxcsr);
+    }
+};
+#endif
+
+#if defined(__x86_64__) || defined(_M_X64)
 __attribute__((target("avx2,fma")))
 inline float hsum_f32_avx2(__m256 v) {
     __m128 lo = _mm256_castps256_ps128(v);
@@ -245,6 +259,9 @@ void mamba2_step_unfused_ref(const Mamba2Shape& sh,
     const size_t heads_per_group = sh.n_heads / sh.n_groups;
     const size_t h_stride = sh.head_dim * sh.d_state;
     auto run_h = [&](size_t hb, size_t he, int) {
+#if defined(__x86_64__) || defined(_M_X64)
+        const KettleFtzGuard ftz_guard;
+#endif
         for (size_t h = hb; h < he; ++h) {
             const size_t g = h / heads_per_group;
             float* s_h = state_fp32 + h * h_stride;
@@ -291,6 +308,9 @@ void mamba2_step_fused_fp32(const Mamba2Shape& sh,
     const size_t h_stride = sh.head_dim * sh.d_state;
     const bool use_avx2 = kernel_backend_supported(KernelBackend::Avx2Fma);
     auto run_h = [&](size_t hb, size_t he, int) {
+#if defined(__x86_64__) || defined(_M_X64)
+        const KettleFtzGuard ftz_guard;
+#endif
         for (size_t h = hb; h < he; ++h) {
             const size_t g = h / heads_per_group;
             float* s_h = state_fp32 + h * h_stride;
@@ -335,6 +355,9 @@ void mamba2_step_fused_fp16_state(const Mamba2Shape& sh,
     const size_t h_stride = sh.head_dim * sh.d_state;
     const bool use_avx2 = kernel_backend_supported(KernelBackend::Avx2Fma);
     auto run_h = [&](size_t hb, size_t he, int) {
+#if defined(__x86_64__) || defined(_M_X64)
+        const KettleFtzGuard ftz_guard;
+#endif
         for (size_t h = hb; h < he; ++h) {
             const size_t g = h / heads_per_group;
             uint16_t* s_h = state_fp16 + h * h_stride;
@@ -379,6 +402,9 @@ void deltanet_step_unfused_ref(const DeltaNetShape& sh,
                                HybridPool* pool) {
     const size_t h_stride = sh.d_state * sh.head_dim;
     auto run_h = [&](size_t hb, size_t he, int) {
+#if defined(__x86_64__) || defined(_M_X64)
+        const KettleFtzGuard ftz_guard;
+#endif
         std::vector<float> vp(sh.head_dim, 0.0f);
         std::vector<float> dl(sh.head_dim, 0.0f);
         for (size_t h = hb; h < he; ++h) {
@@ -426,6 +452,9 @@ void deltanet_step_fused_fp32(const DeltaNetShape& sh,
     const size_t h_stride = sh.d_state * sh.head_dim;
     const bool use_avx2 = kernel_backend_supported(KernelBackend::Avx2Fma);
     auto run_h = [&](size_t hb, size_t he, int) {
+#if defined(__x86_64__) || defined(_M_X64)
+        const KettleFtzGuard ftz_guard;
+#endif
         std::vector<float> vp, dl;
         for (size_t h = hb; h < he; ++h) {
             float* s_h = state_fp32 + h * h_stride;
@@ -475,6 +504,9 @@ void deltanet_step_fused_fp16_state(const DeltaNetShape& sh,
     const size_t h_stride = sh.d_state * sh.head_dim;
     const bool use_avx2 = kernel_backend_supported(KernelBackend::Avx2Fma);
     auto run_h = [&](size_t hb, size_t he, int) {
+#if defined(__x86_64__) || defined(_M_X64)
+        const KettleFtzGuard ftz_guard;
+#endif
         std::vector<float> vp, dl;
         for (size_t h = hb; h < he; ++h) {
             uint16_t* s_h = state_fp16 + h * h_stride;

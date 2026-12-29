@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(usualkettle VERSION 0.2.0 LANGUAGES CXX)
+project(usualkettle VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -308,3 +308,7 @@ add_test(
         --config ${CMAKE_SOURCE_DIR}/configs/presets/i9-13900kf-ddr4-3200.toml
         --model /tmp/dummy-model.gguf
 )
+
+# UK-121 remains a reference until graph-level parity is established.
+add_executable(test_kettle_gdn tests/test_kettle_gdn.cpp)
+add_test(NAME test_kettle_gdn COMMAND test_kettle_gdn)

@@ -1,4 +1,8 @@
-# UsualKettle (`kettle`)
+# UsualKettle v2.0
+
+[Release and architecture](docs/RELEASE-2.0.md) · [Build the CPU inference engine](engine/README.md) · [Evaluation](docs/EVALUATION.md)
+
+Earlier benchmarks below describe their original builds.
 
 [![CI](https://github.com/cannitellinicholas-spec/usualkettle/actions/workflows/ci.yml/badge.svg)](https://github.com/cannitellinicholas-spec/usualkettle/actions/workflows/ci.yml)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)

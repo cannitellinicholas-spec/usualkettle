@@ -43,7 +43,7 @@ except ImportError:
 # Constants & ABI Definitions
 # ---------------------------------------------------------------------------
 
-VERSION = "0.3.0-trueline-v3"
+VERSION = "2.0.0"
 KETTLE_SHM_PATH = "/dev/shm/kettle_gpu_gate_v1"
 KETTLE_SHM_MAGIC = 0x4B4554544C474154  # "KETTLGAT" (include/kettle/gpu_quiet_gate.hpp)
 KETTLE_SHM_SIZE = 256
@@ -726,32 +726,46 @@ def compute_safe_max_rss_gib(ram_avail_gib: float, gpu_present: bool) -> float:
 
 
 def read_linux_package_temp_c(root: str = "") -> Tuple[float, float]:
-    """Returns (pkg_temp_c, max_core_temp_c)."""
+    """Return the hottest package / CPU guard and the hottest core in C."""
     hwmon_root = os.path.join(root, "sys/class/hwmon") if root else "/sys/class/hwmon"
     pkg_temp = -1.0
+    smm_cpu = -1.0
+    smm_seen = False
     max_core = -1.0
     if os.path.isdir(hwmon_root):
         for entry in sorted(os.listdir(hwmon_root)):
             base = os.path.join(hwmon_root, entry)
             hname = read_first_line(os.path.join(base, "name"))
-            if hname not in ("coretemp", "k10temp", "zenpower"):
+            if hname == "dell_smm":
+                smm_seen = True
+            elif hname not in ("coretemp", "k10temp", "zenpower"):
                 continue
-            for idx in range(1, 33):
-                inp = os.path.join(base, f"temp{idx}_input")
-                if not os.path.isfile(inp):
+            try:
+                sensor_names = os.listdir(base)
+            except OSError:
+                continue
+            for fname in sorted(sensor_names):
+                if not (fname.startswith("temp") and fname.endswith("_input")):
                     continue
+                idx_s = fname[4:-6]
+                if not idx_s.isdigit():
+                    continue
+                idx = int(idx_s)
+                inp = os.path.join(base, fname)
                 raw_v = read_first_line(inp)
                 try:
                     c = int(raw_v) / 1000.0
                 except ValueError:
                     continue
+                lbl = read_first_line(os.path.join(base, f"temp{idx}_label"))
+                if hname == "dell_smm":
+                    if lbl == "CPU":
+                        smm_cpu = max(smm_cpu, c)
+                    continue
                 if c > max_core:
                     max_core = c
-                lbl = read_first_line(os.path.join(base, f"temp{idx}_label"))
-                if "Package" in lbl or "Tctl" in lbl or "Tdie" in lbl:
-                    pkg_temp = c
-                elif pkg_temp < 0.0 and idx == 1:
-                    pkg_temp = c
+                if ("Package" in lbl or "Tctl" in lbl or "Tdie" in lbl) and c > 0.0:
+                    pkg_temp = max(pkg_temp, c)
     if pkg_temp < 0.0:
         therm_root = os.path.join(root, "sys/class/thermal") if root else "/sys/class/thermal"
         if os.path.isdir(therm_root):
@@ -759,13 +773,14 @@ def read_linux_package_temp_c(root: str = "") -> Tuple[float, float]:
                 base = os.path.join(therm_root, entry)
                 if read_first_line(os.path.join(base, "type")) == "x86_pkg_temp":
                     try:
-                        pkg_temp = int(read_first_line(os.path.join(base, "temp"))) / 1000.0
-                        break
+                        pkg_temp = max(pkg_temp, int(read_first_line(os.path.join(base, "temp"))) / 1000.0)
                     except ValueError:
                         pass
     if max_core < 0.0 and pkg_temp >= 0.0:
         max_core = pkg_temp
-    return pkg_temp, max_core
+    if pkg_temp <= 0 or (smm_seen and smm_cpu <= 0):
+        return -1.0, max_core
+    return max(pkg_temp, smm_cpu), max_core
 
 
 def read_current_temp_c() -> float:
@@ -773,6 +788,44 @@ def read_current_temp_c() -> float:
         return _MAC_BRIDGE.read_cpu_temp_c()
     pkg, _ = read_linux_package_temp_c()
     return pkg
+
+
+def e8_allowed_on_host(prof: SystemProfile) -> bool:
+    return prof.kernel_tier() == "gfni-vnni"
+
+
+def recommended_quants(prof: SystemProfile, max_rss: float) -> Tuple[str, str, str]:
+    """Return (primary, balanced, fast). KLAT_E8_128 is banned off GFNI+AVX-VNNI hosts."""
+    if not e8_allowed_on_host(prof):
+        if prof.kernel_tier() == "avx2-fma":
+            return "Q3_K_M", "Q3_K_M", "Q3_K_M"
+        return "KQ3S_64", "KQ3S_64", "KQ3S_64"
+    if max_rss < 16.0 or str(prof.dram_type).startswith("DDR4"):
+        return "KLAT_E8_128", "KQ3S_64", "KLAT_E8_128"
+    return "KQ3S_64", "KLAT_E8_128", "KLAT_E8_128"
+
+
+def default_thermal_limit_c() -> float:
+    return 78.0
+
+
+def read_kettle_cgroup_limits(root: str = "") -> Dict[str, str]:
+    bases = [
+        os.path.join(root, "sys/fs/cgroup/system.slice/usualkettle.service") if root else "/sys/fs/cgroup/system.slice/usualkettle.service",
+        os.path.join(root, "sys/fs/cgroup/usualkettle.service") if root else "/sys/fs/cgroup/usualkettle.service",
+    ]
+    out: Dict[str, str] = {}
+    for base in bases:
+        if not os.path.isdir(base):
+            continue
+        for key in ("memory.max", "memory.swap.max", "memory.current", "memory.swap.current"):
+            path = os.path.join(base, key)
+            if os.path.isfile(path):
+                out[key] = read_first_line(path)
+        if out:
+            out["cgroup_path"] = base
+            break
+    return out
 
 
 def _probe_linux_dram_readonly(prof: SystemProfile, root: str = "") -> None:
@@ -1419,7 +1472,12 @@ def evaluate_doctor_checks(prof: SystemProfile, thermal_limit_c: float = 78.0) -
         f"MemAvail={prof.ram_avail_gib:.2f}/{prof.ram_total_gib:.2f} GiB "
         f"(safe max_rss={max_rss:.1f} GiB) | SwapUsed={prof.swap_used_mib:.1f} MiB"
     )
-    if prof.ram_avail_gib < 2.5:
+    if prof.os_name == "linux" and prof.swap_used_mib != 0:
+        checks.append(DoctorCheck(
+            "RAM & Zero-Swap Guard", "FAIL", mem_s,
+            "Defer new work until the host is free of swap usage.",
+        ))
+    elif prof.ram_avail_gib < 2.5:
         checks.append(DoctorCheck(
             "RAM & Zero-Swap Guard", "FAIL",
             f"{mem_s} (<2.5 GiB available; sidecar will page/swap!)",
@@ -1428,77 +1486,111 @@ def evaluate_doctor_checks(prof: SystemProfile, thermal_limit_c: float = 78.0) -
     elif prof.ram_avail_gib < 5.5 or prof.swap_used_mib > 1024.0:
         checks.append(DoctorCheck(
             "RAM & Zero-Swap Guard", "WARN",
-            f"{mem_s} (tight headroom or elevated swap; prefer KLAT_E8_128 2.125-bpw)",
+            f"{mem_s} (tight headroom or elevated swap; keep the sidecar GGUF inside max_rss)",
             "Ensure sidecar GGUF + 1.5 GiB KV fits strictly under max_rss_gib.",
         ))
     else:
         checks.append(DoctorCheck("RAM & Zero-Swap Guard", "PASS", mem_s))
 
     # 9. Thermal Sensors & Cooling Guard (<= 78C / 80C)
-    hard_ceil_c = max(80.0, thermal_limit_c)
+    thermal_limit_c = min(80.0, thermal_limit_c)
     rapl_s = f" | PL1/PL2={prof.rapl_pl1_w:.0f}/{prof.rapl_pl2_w:.0f}W" if prof.rapl_pl1_w > 0 else ""
     thr_s = f" | throttles={prof.throttle_count}" if prof.throttle_count > 0 else ""
-    if prof.pkg_temp_c < 0.0:
-        checks.append(DoctorCheck(
-            "Thermal Guard", "WARN",
-            f"No CPU package temp sensor exposed (gov={prof.governor}{rapl_s})",
-            "On Linux bare-metal Intel, load sensor driver: sudo modprobe coretemp",
-        ))
-    elif prof.pkg_temp_c <= thermal_limit_c and prof.throttle_count == 0:
+    if not prof.pkg_temp_c > 0.0:
+        if prof.os_name == "linux":
+            checks.append(DoctorCheck(
+                "Thermal Guard", "FAIL",
+                f"No CPU package temp sensor exposed (gov={prof.governor}{rapl_s}); fail-closed on Linux",
+                "On Linux bare-metal Intel, load sensor driver: sudo modprobe coretemp",
+            ))
+        else:
+            checks.append(DoctorCheck(
+                "Thermal Guard", "WARN",
+                f"No CPU package temp sensor exposed (gov={prof.governor}{rapl_s})",
+                "Thermal abort cannot be proven on this host.",
+            ))
+    elif prof.pkg_temp_c < thermal_limit_c and prof.throttle_count == 0:
         checks.append(DoctorCheck(
             "Thermal Guard", "PASS",
-            f"pkg={prof.pkg_temp_c:.1f}C <= {thermal_limit_c:.0f}C limit (max_core={prof.max_core_temp_c:.1f}C, gov={prof.governor}{rapl_s})",
+            f"pkg={prof.pkg_temp_c:.1f}C < {thermal_limit_c:.0f}C limit (max_core={prof.max_core_temp_c:.1f}C, gov={prof.governor}{rapl_s})",
         ))
-    elif prof.pkg_temp_c <= hard_ceil_c:
-        checks.append(DoctorCheck(
-            "Thermal Guard", "WARN",
-            f"pkg={prof.pkg_temp_c:.1f}C (between {thermal_limit_c:.0f}C primary & {hard_ceil_c:.0f}C liquid-cooled limit{thr_s})",
-            "Verify fan curve / AIO pump speed before sustained dual-bus runs.",
-        ))
+    elif prof.pkg_temp_c < thermal_limit_c:
+        checks.append(DoctorCheck("Thermal Guard", "WARN", f"Historical throttles {prof.throttle_count}"))
     else:
         checks.append(DoctorCheck(
             "Thermal Guard", "FAIL",
-            f"THERMAL OVERLIMIT: pkg={prof.pkg_temp_c:.1f}C > {hard_ceil_c:.0f}C ceiling{thr_s}!",
-            "STOP workloads and inspect CPU cooler / AIO pump immediately.",
+            f"THERMAL LIMIT: pkg={prof.pkg_temp_c:.1f}C >= {thermal_limit_c:.0f}C{thr_s}",
+            "Defer new work until the host cools.",
         ))
 
-    # 10. GPU :18081 Backend Sampling (Dossier P0 coexistence check)
+    # 10. Recognize explicit GPU offload on llama-server without guessing from a port.
     if prof.os_name == "linux" and prof.gpu_server_detected:
-        bs_found = False
-        server_found = False
+        states = []
         try:
             for ent in os.listdir("/proc"):
                 if not ent.isdigit():
                     continue
                 try:
-                    raw = open(f"/proc/{ent}/cmdline", "rb").read()
+                    with open(f"/proc/{ent}/cmdline", "rb") as fd:
+                        argv = fd.read().decode("utf-8", "replace").split("\0")
                 except OSError:
                     continue
-                if b"llama-server" in raw and b"18081" in raw:
-                    server_found = True
-                    args_toks = [t.decode("utf-8", "ignore") for t in raw.split(b"\0")]
-                    if "--backend-sampling" in args_toks or "-bs" in args_toks:
-                        bs_found = True
-                        break
+                if os.path.basename(argv[0]) != "llama-server":
+                    continue
+                layers = None
+                for i, token in enumerate(argv):
+                    key, _, inline = token.partition("=")
+                    if key in ("-ngl", "--gpu-layers", "--n-gpu-layers"):
+                        layers = inline or (argv[i + 1] if i + 1 < len(argv) else None)
+                if layers == "all" or (layers and layers.isdecimal() and int(layers) > 0):
+                    states.append("--backend-sampling" in argv or "-bs" in argv)
         except OSError:
             pass
-        if server_found:
-            if bs_found:
+        if states:
+            checks.append(DoctorCheck(
+                "GPU Backend Sampling", "PASS" if all(states) else "WARN",
+                f"Explicit GPU servers with backend sampling enabled: {sum(states)}/{len(states)}",
+            ))
+        else:
+            checks.append(DoctorCheck(
+                "GPU Backend Sampling", "INFO", "No explicit GPU offload flag was visible.",
+            ))
+
+    # 11. Kettle cgroup memory / zero-swap limits
+    if prof.os_name == "linux":
+        cg = read_kettle_cgroup_limits()
+        if not cg:
+            checks.append(DoctorCheck(
+                "Kettle Cgroup Limits", "WARN",
+                "usualkettle.service cgroup not visible (MemoryMax / MemorySwapMax unread)",
+                "Confirm the unit sets MemorySwapMax=0 and a MemoryMax below host RAM.",
+            ))
+        else:
+            swap_max = cg.get("memory.swap.max", "")
+            mem_max = cg.get("memory.max", "")
+            summary = f"path={cg.get('cgroup_path')} memory.max={mem_max or '?'} memory.swap.max={swap_max or '?'}"
+            if swap_max != "0" or cg.get("memory.swap.current") != "0":
                 checks.append(DoctorCheck(
-                    "GPU Backend Sampling", "PASS",
-                    ":18081 llama-server has --backend-sampling enabled (avoids PCIe logit pull)",
+                    "Kettle Cgroup Limits", "FAIL",
+                    f"{summary} (swap must be 0 to stop Glimmer/Kettle paging)",
+                    "Set MemorySwapMax=0 on usualkettle.service. Do not edit the unit without operator approval.",
+                ))
+            elif mem_max in ("", "max"):
+                checks.append(DoctorCheck(
+                    "Kettle Cgroup Limits", "WARN",
+                    f"{summary} (unbounded MemoryMax can OOM the host)",
+                    "Cap MemoryMax below resident Glimmer + Kettle working sets.",
                 ))
             else:
-                checks.append(DoctorCheck(
-                    "GPU Backend Sampling", "WARN",
-                    ":18081 llama-server lacks --backend-sampling (CPU pulls FP32 logits across PCIe/DRAM)",
-                    "Add --backend-sampling to :18081 llama-server (if compatible with active spec drafter).",
-                ))
+                checks.append(DoctorCheck("Kettle Cgroup Limits", "PASS", summary))
 
     return checks
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
+    if not 0 < args.max_temp_c <= 80:
+        sys.stderr.write("Choose a positive thermal limit at most 80 C.\n")
+        return 2
     prof = probe_system(coexist=not args.no_coexist, shm_path=args.shm_path)
     checks = evaluate_doctor_checks(prof, thermal_limit_c=args.max_temp_c)
 
@@ -1520,7 +1612,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     st = make_style(no_color=args.no_color)
     print(st.bold(f"=== UsualKettle TrueLine v3 Doctor ({VERSION}) ==="))
-    print(f"Host: {st.cyan(prof.hostname)} ({prof.os_name}/{prof.arch})  |  Thermal Envelope: <= {args.max_temp_c:.0f}C (80C max)\n")
+    print(f"Host: {st.cyan(prof.hostname)} ({prof.os_name}/{prof.arch})  |  Thermal Envelope: < {args.max_temp_c:.0f}C (80C max)\n")
 
     n_pass = sum(1 for c in checks if c.status == "PASS")
     n_warn = sum(1 for c in checks if c.status == "WARN")
@@ -1581,10 +1673,11 @@ class TuneResult:
     conc_gpu_tps: float = 0.0
     gpu_dip_pct: float = 0.0
     use_nta: int = 0
-    sq_pacer: int = 1
+    sq_pacer: int = 0
     sq_max_overhead_pct: int = 8
     sq_bdp_lines: float = 47.4
-    rec_primary_quant: str = "KLAT_E8_128"
+    rec_fast_quant: str = "KQ3S_64"
+    rec_primary_quant: str = "KQ3S_64"
     rec_balanced_quant: str = "KQ3S_64"
     rec_protect_quant: str = "Q6_K_8x8"
 
@@ -1745,25 +1838,12 @@ def _try_parse_kettle_bench(bin_path: str, peak_gbps: float, thermal_abort_c: fl
     return kq3s_gbps, klat_gbps
 
 
-def _probe_gpu_sse_tps(gpu_url: str, duration_s: float = 3.0) -> Optional[float]:
-    """Streams from live :18081 /v1/chat/completions for duration_s to measure GPU tok/s."""
+def _probe_gpu_sse_tps(gpu_url: str, model_id: str, duration_s: float = 3.0) -> Optional[float]:
+    """Only send requests to the explicitly selected idle model."""
+    from evaluation.live_guard import inspect_endpoint
+    inspect_endpoint(gpu_url, model_id)
     parsed = urllib.parse.urlparse(gpu_url)
-    host = parsed.hostname or "127.0.0.1"
-    port = parsed.port or 18081
-    model_id = "default"
-    try:
-        conn = http.client.HTTPConnection(host, port, timeout=1.0)
-        conn.request("GET", "/v1/models")
-        resp = conn.getresponse()
-        raw = resp.read()
-        conn.close()
-        if resp.status != 200:
-            return None
-        items = (json.loads(raw.decode("utf-8", errors="ignore")).get("data")) or []
-        if items and isinstance(items[0], dict):
-            model_id = str(items[0].get("id") or "default")
-    except Exception:
-        return None
+    host, port = parsed.hostname, parsed.port
 
     payload = json.dumps({
         "model": model_id,
@@ -1844,8 +1924,9 @@ def run_tune_sweep(
     quick: bool = False,
     coexist: bool = True,
     probe_coexist: Optional[bool] = None,
-    gpu_url: str = "http://127.0.0.1:18081",
+    gpu_url: str = "",
     use_kettle_bench: bool = True,
+    gpu_model: str = "",
 ) -> TuneResult:
     res = TuneResult()
     t_start = time.perf_counter()
@@ -1854,7 +1935,10 @@ def run_tune_sweep(
         tc = read_current_temp_c()
         if tc > res.peak_temp_c:
             res.peak_temp_c = tc
-        if tc >= 0.0 and tc >= thermal_abort_c:
+        if prof.os_name == "linux" and not tc > 0:
+            res.thermal_aborted = True
+            res.thermal_abort_reason = f"Missing CPU temperature during {stage}"
+        elif tc >= thermal_abort_c:
             res.thermal_aborted = True
             res.thermal_abort_reason = f"CPU package temp {tc:.1f}C >= {thermal_abort_c:.1f}C limit during {stage}"
         return tc
@@ -1926,11 +2010,11 @@ def run_tune_sweep(
                 res.exotic_klat_e8_gbps = klat
             check_temp("kettle-bench-post")
 
-    do_coexist_probe = (probe_coexist is True) or (probe_coexist is None and not quick and coexist)
+    do_coexist_probe = probe_coexist is True and coexist
     rem = max_seconds - (time.perf_counter() - t_start)
     if do_coexist_probe and rem >= 6.5 and not res.thermal_aborted:
         win_s = min(3.0, max(1.8, (rem - 1.0) / 2.0))
-        solo_tps = _probe_gpu_sse_tps(gpu_url, duration_s=win_s)
+        solo_tps = _probe_gpu_sse_tps(gpu_url, gpu_model, duration_s=win_s)
         if solo_tps is not None and solo_tps > 1.0:
             stop_bg = threading.Event()
 
@@ -1941,7 +2025,7 @@ def run_tune_sweep(
             bg_t = threading.Thread(target=bg_mem_load, daemon=True)
             bg_t.start()
             try:
-                conc_tps = _probe_gpu_sse_tps(gpu_url, duration_s=win_s)
+                conc_tps = _probe_gpu_sse_tps(gpu_url, gpu_model, duration_s=win_s)
             finally:
                 stop_bg.set()
                 bg_t.join(timeout=2.0)
@@ -1957,7 +2041,7 @@ def run_tune_sweep(
     has_gpu_env = coexist and (prof.os_name == "linux") and (
         bool(prof.gpu_names) or prof.gpu_server_detected or res.coexist_probed or len(prof.gpu_irqs) > 0
     )
-    res.sq_pacer = 1 if (prof.os_name == "linux" and coexist) else 0
+    res.sq_pacer = 0  # Requires separate matched coexistence evidence.
     eff_bw = max(20.0, res.peak_read_gbps)
     res.sq_bdp_lines = round((eff_bw * 1e9 * 80e-9) / 64.0, 1)
 
@@ -1969,12 +2053,9 @@ def run_tune_sweep(
         res.sq_max_overhead_pct = 8
 
     max_rss = compute_safe_max_rss_gib(prof.ram_avail_gib, has_gpu_env)
-    if max_rss < 16.0 or prof.dram_type.startswith("DDR4"):
-        res.rec_primary_quant = "KLAT_E8_128"
-        res.rec_balanced_quant = "KQ3S_64"
-    else:
-        res.rec_primary_quant = "KQ3S_64"
-        res.rec_balanced_quant = "KLAT_E8_128"
+    primary, balanced, res.rec_fast_quant = recommended_quants(prof, max_rss)
+    res.rec_primary_quant = primary
+    res.rec_balanced_quant = balanced
     res.rec_protect_quant = "Q6_K_8x8"
     return res
 
@@ -2086,12 +2167,12 @@ def render_profile_toml(prof: SystemProfile, tr: TuneResult, thermal_abort_c: fl
         "[quant_policy]",
         'mode = "trueline-v3-rd"',
         f'recommended_quant = "{tr.rec_primary_quant}"',
-        'recommended_fast = "KLAT_E8_128"',
-        'recommended_balanced = "KQ3S_64"',
+        f'recommended_fast = "{tr.rec_fast_quant}"',
+        f'recommended_balanced = "{tr.rec_balanced_quant}"',
         f'protect_quant = "{tr.rec_protect_quant}"',
         'protect_tensors = ["token_embd", "output", "attn_*", "ssm_*", "ffn_gate_inp", "ffn_*_shexp"]',
-        'routed_moe_expert_target = "KLAT_E8_128"',
-        'outer_moe_expert_target = "KQ3S_64"',
+        f'routed_moe_expert_target = "{tr.rec_balanced_quant}"',
+        f'outer_moe_expert_target = "{tr.rec_primary_quant}"',
         "",
         "[server]",
         'host = "127.0.0.1"',
@@ -2115,14 +2196,23 @@ def cmd_tune(args: argparse.Namespace) -> int:
             f"Thermal Abort: {args.thermal_abort:.1f}C | Budget: <={args.max_seconds:.0f}s"
         )
 
-    probe_flag: Optional[bool] = True if args.probe_coexist else (False if args.skip_coexist_probe else None)
+    if not 0 < args.thermal_abort <= 80:
+        sys.stderr.write("Choose a positive thermal limit at most 80 C.\n")
+        return 2
+    if prof.os_name == "linux" and prof.swap_used_mib:
+        sys.stderr.write("Cannot tune with swap in use.\n")
+        return 2
+    if args.probe_coexist and (not args.gpu_url or not args.gpu_model or not coexist or args.skip_coexist_probe):
+        sys.stderr.write("A live probe requires --gpu-url and --gpu-model without conflicting flags.\n")
+        return 2
     tr = run_tune_sweep(
         prof=prof,
         thermal_abort_c=args.thermal_abort,
         max_seconds=args.max_seconds,
         quick=args.quick,
         coexist=coexist,
-        probe_coexist=probe_flag,
+        probe_coexist=args.probe_coexist,
+        gpu_model=args.gpu_model,
         gpu_url=args.gpu_url,
         use_kettle_bench=not args.no_kettle_bench,
     )
@@ -2379,7 +2469,7 @@ class EndpointTracker:
     def __post_init__(self) -> None:
         p = urllib.parse.urlparse(self.url)
         self.host = p.hostname or "127.0.0.1"
-        self.port = p.port or (18081 if "18081" in self.url else 18082)
+        self.port = p.port or 80
 
     def _http_get(self, path: str, timeout: float = 0.35) -> Tuple[int, str]:
         conn: Optional[http.client.HTTPConnection] = None
@@ -2715,7 +2805,7 @@ def render_top_frame(
         f"G_net: {db.g_net_tps:+6.2f} t/s  {mode_badge}"
     ))
 
-    rows.append(sep_row("DUAL-BUS INFERENCE (:18081 GPU  +  :18082 CPU SIDECAR)"))
+    rows.append(sep_row("DUAL-BUS INFERENCE (GPU  +  CPU SIDECAR)"))
     mod_w = max(11, inner - 65)
     rows.append(box_row(st.dim(
         f"{'BUS':<3s} {'ENDPOINT':<18s} {'STATE':<7s} {'SLOTS':<5s} {'TOK/S':>8s}  {'COEXIST / DIP':<17s} {'MODEL':<{mod_w}s}"
@@ -2740,7 +2830,7 @@ def render_top_frame(
             else:
                 dip_txt = f"{'await solo ref':<17s}"
         else:
-            q_rec = profile_cfg.get("quant_policy.recommended_quant", "KLAT_E8_128")
+            q_rec = profile_cfg.get("quant_policy.recommended_quant", "KQ3S_64")
             dip_txt = f"{('rec ' + q_rec):<17s}"
         return f"{bus:<3s} {addr:<18s} {st_txt} {sl_txt:<5s} {tps_s}  {dip_txt} {ep.model_id[:mod_w]}"
 
@@ -2805,9 +2895,9 @@ def render_top_frame(
     p_threads = profile_cfg.get("scheduler.decode_threads", str(len(decode_cpus)))
     p_mask = profile_cfg.get("scheduler.decode_cpu_mask", format_cpu_mask_hex(decode_cpus))
     p_nta = profile_cfg.get("env.KETTLE_USE_NTA", "0")
-    p_sq = profile_cfg.get("env.KETTLE_SQ_PACER", "1" if prof.os_name == "linux" else "0")
+    p_sq = profile_cfg.get("env.KETTLE_SQ_PACER", "0")
     p_oh = profile_cfg.get("env.KETTLE_SQ_MAX_OVERHEAD_PCT", "8")
-    p_quant = profile_cfg.get("quant_policy.recommended_quant", "KLAT_E8_128")
+    p_quant = profile_cfg.get("quant_policy.recommended_quant", "KQ3S_64")
     rows.append(box_row(
         f"Profile  : -t {p_threads} -C {p_mask} | NTA={p_nta} | SQ_PACER={p_sq} (max_oh={p_oh}%) | Rec: {p_quant}"
     ))
@@ -3119,15 +3209,19 @@ class KettleCliSelfTests(unittest.TestCase):
         prof = probe_system(coexist=True)
         self.assertGreaterEqual(prof.logical_threads, 1)
         tr = run_tune_sweep(
-            prof, thermal_abort_c=95.0, max_seconds=6.0, quick=True,
+            prof, thermal_abort_c=78.0, max_seconds=6.0, quick=True,
             coexist=True, probe_coexist=False, use_kettle_bench=False,
         )
-        self.assertFalse(tr.thermal_aborted)
+        if tr.thermal_aborted:
+            self.skipTest(tr.thermal_abort_reason)
         self.assertGreater(tr.peak_read_gbps, 1.0)
         toml_s = render_profile_toml(prof, tr, 78.0)
         parsed = parse_kettle_toml_text(toml_s)
         self.assertEqual(parsed["env.KETTLE_USE_NTA"], "0")
-        self.assertIn(parsed["quant_policy.recommended_quant"], ("KLAT_E8_128", "KQ3S_64"))
+        self.assertIn(parsed["quant_policy.recommended_quant"], ("KLAT_E8_128", "KQ3S_64", "Q3_K_M"))
+        if not e8_allowed_on_host(prof):
+            self.assertNotEqual(parsed["quant_policy.recommended_quant"], "KLAT_E8_128")
+            self.assertNotIn("KLAT_E8_128", toml_s)
         self.assertTrue(parsed["scheduler.decode_cpu_mask"].startswith("0x"))
 
         for color_on in (False, True):
@@ -3168,7 +3262,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # kettle doctor
     p_doc = sub.add_parser("doctor", help="Hardware, ISA, MSR/PMU, IRQ, THP, swap & thermal scorecard")
-    p_doc.add_argument("--max-temp-c", type=float, default=78.0, help="Primary thermal target in C (default: 78.0)")
+    p_doc.add_argument("--max-temp-c", type=float, default=default_thermal_limit_c(), help="Primary thermal target in C (default 78, max 80)")
     p_doc.add_argument("--no-coexist", action="store_true", help="Evaluate for solo CPU mode (no GPU core reservation)")
     p_doc.add_argument("--shm-path", default=KETTLE_SHM_PATH, help="Path to KettleGpuGateShm")
     p_doc.add_argument("--json", action="store_true", help="Emit machine-readable JSON report")
@@ -3177,14 +3271,15 @@ def build_parser() -> argparse.ArgumentParser:
     # kettle tune
     p_tune = sub.add_parser("tune", help="Fast (~30s, temp-guarded) bandwidth sweep -> ~/.config/usualkettle/profile.toml")
     p_tune.add_argument("--out", default=DEFAULT_PROFILE_PATH, help=f"Output TOML path or '-' for stdout (default: {DEFAULT_PROFILE_PATH})")
-    p_tune.add_argument("--thermal-abort", type=float, default=78.0, help="Immediate thermal abort limit in C (default: 78.0)")
+    p_tune.add_argument("--thermal-abort", type=float, default=default_thermal_limit_c(), help="Immediate thermal abort limit in C (default 78, max 80)")
     p_tune.add_argument("--max-seconds", type=float, default=28.0, help="Hard wall-clock time budget in seconds (default: 28.0)")
     p_tune.add_argument("--quick", action="store_true", help="Fast ~2-3s sweep for smoke runs / CI")
     p_tune.add_argument("--no-coexist", action="store_true", help="Tune for solo CPU without reserving GPU housekeeping cores")
     p_tune.add_argument("--probe-coexist", action="store_true", help="Force live coexistence probe if :18081 GPU is online")
     p_tune.add_argument("--skip-coexist-probe", action="store_true", help="Skip live :18081 coexistence probe")
     p_tune.add_argument("--no-kettle-bench", action="store_true", help="Use stdlib bandwidth sweep only (skip build/kettle-bench)")
-    p_tune.add_argument("--gpu-url", default="http://127.0.0.1:18081", help="Primary GPU server URL for coexistence probe")
+    p_tune.add_argument("--gpu-model", default="", help="Exact model ID for live probes")
+    p_tune.add_argument("--gpu-url", default="", help="Primary GPU server URL for coexistence probe")
     p_tune.add_argument("--no-color", action="store_true", help="Disable ANSI colors")
 
     # kettle top
@@ -3198,7 +3293,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_top.add_argument("--once", action="store_true", help="Print a single HUD snapshot and exit")
     p_top.add_argument("-n", "--iterations", type=int, default=0, help="Exit after N refresh ticks (0 = continuous)")
     p_top.add_argument("--solo-gpu-tps", type=float, default=0.0, help="Seed fixed solo GPU tok/s reference for dip %%")
-    p_top.add_argument("--max-temp-c", type=float, default=78.0, help="Thermal warning threshold in C (default: 78.0)")
+    p_top.add_argument("--max-temp-c", type=float, default=default_thermal_limit_c(), help="Thermal warning threshold in C (default 78, max 80)")
     p_top.add_argument("--ascii", action="store_true", help="Use pure 7-bit ASCII borders and bars")
     p_top.add_argument("--no-color", action="store_true", help="Disable ANSI colors")
 

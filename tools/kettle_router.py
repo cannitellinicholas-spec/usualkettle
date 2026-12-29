@@ -805,7 +805,7 @@ class GovernorConfig:
     swap_recover_mib: float = 32.0
     strict_zero_swap: bool = False     # If True, check absolute swap > 64 MiB instead of delta
     min_mem_avail_gib: float = 1.50
-    max_gpu_slowdown_pct: float = 5.0  # Max tolerated concurrent GPU tok/s dip
+    max_gpu_slowdown_pct: float = 1.7  # Max tolerated concurrent GPU tok/s dip
     max_gpu_itl_p95_ms: float = 12.5   # Solo Glimmer 1.5 is ~9.93 ms/tok
     gpu_prefill_power_w: float = 310.0
     poll_interval_s: float = 0.5
@@ -1245,7 +1245,7 @@ class KettleRouterCore:
             slowdown_idle_limit = (
                 self.cfg.max_gpu_slowdown_pct
                 if self.cfg.strict_coexistence
-                else self.cfg.max_gpu_slowdown_pct + 1.0
+                else min(self.cfg.max_gpu_slowdown_pct + 1.0, 1.7)
             )
             itl_idle_limit = (
                 self.cfg.max_gpu_itl_p95_ms
@@ -2521,7 +2521,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cpu_max_conc is None:
         args.cpu_max_conc = 1 if args.strict_coexistence else 2
     if args.max_gpu_slowdown_pct is None:
-        args.max_gpu_slowdown_pct = 1.7 if args.strict_coexistence else 5.0
+        args.max_gpu_slowdown_pct = 1.7
 
     if args.emit_opencode:
         cfg_obj = generate_opencode_config(

@@ -1,0 +1,213 @@
+{
+  "pin": "358311e5fea241d3d7ab045218a7d758f88ca475",
+  "files": {
+    "common/arg.cpp": [
+      "0af14e1b41b22e46d73c3c0baac3e6b4c663fd43ee9e90e263e8c1ab12a91bad",
+      "d95290507a272f025bdf1b18818e4f3c3b4640e2a49acd31bd2eb0b15d091424"
+    ],
+    "common/common.h": [
+      "24a4cdba25ecea3903df9f948b7bf3bfea4fb8f7ca8fdb169d416d5fc17e7a4d",
+      "2a5a95236a533160c76cbe491dd5921010a2c02ce212e4a95966f45f173ab62d"
+    ],
+    "common/kettle_coop_client.hpp": [
+      null,
+      "9fdbba13a637d0a01044f49294af8c8c42c1544ecb6b7866e4e9eed9b828a891"
+    ],
+    "common/kettle_spec_engine.hpp": [
+      null,
+      "81b7927a5ca9e78c440224f5f10c6e366e539376dc9df71a63bb4f0ba943f03d"
+    ],
+    "common/speculative.cpp": [
+      "9f79ab45c0746a8a027fc52b067961dff59d8949e8be7a4a84bbc64a6c63a24a",
+      "7ca9a991cc9d404790e88358659857f645ec32eedc548f085a53eb8c8c35239e"
+    ],
+    "common/speculative.h": [
+      "88bd3f48df0a6beb2b48b78ef61b51eab6686648bcb496185566f26ff9fa5efd",
+      "a89dc1b204abce1cea649eca18921838b0d33cea8b2f25a01402a8dd0178a16f"
+    ],
+    "ggml/include/ggml-cpu.h": [
+      "316279e004cdeb8e6ef78599acb602bf79a8abdf897fed9fd1914808c1518c6e",
+      "2014f79ce867a62e91901dc8d7536fdc1e50c74bf92c76f91b507780018f6110"
+    ],
+    "ggml/include/ggml.h": [
+      "08e576b8622d7b44f1c790ff0b64caa986c557e977c350a9e9df999ecd1ac159",
+      "1291d04b723289eac293131515cf7e2940efd53e98708d006b31f6f58608ec97"
+    ],
+    "ggml/src/ggml-common.h": [
+      "3b434c853ae2eebaa437f0ca094fc78f863060b51b9684b41259579b90318674",
+      "e4843667c924091da4d5c1bd1b0d263b241cc917ba2d43a23f581635edea7075"
+    ],
+    "ggml/src/ggml-cpu/CMakeLists.txt": [
+      "b7890f7da9d88b4fecd9257b6e2157266551e0b5c9375edf7a10d6c84c57ede7",
+      "b6da34f186b1036156b5d9d6c49877417cc0f12ca690fed946502d9fa7e3fd7e"
+    ],
+    "ggml/src/ggml-cpu/arch-fallback.h": [
+      "9f304612d19623aa83a61237da9d48e7bc530a0b25ed10fc6b0a6730bfa671c5",
+      "d84e2eca6a178b8b939ac330a93a132400a650b284ebd6eb97f4d608f2241bf0"
+    ],
+    "ggml/src/ggml-cpu/arch/x86/cpu-feats.cpp": [
+      "b0f6aaaeb0b12a4f3e15ceec14d0c2031633f91e864a6c15954a001d6390f6d4",
+      "e9c3fc3d784ded19c571ef5af3ca7ef7c401fcb02066b8787b6e4b52f1229e7a"
+    ],
+    "ggml/src/ggml-cpu/arch/x86/kettle-e8-r8k4.h": [
+      null,
+      "edabba55ca69b48bbc2dc320292c7112938d08d9b0128c8b45e77e9798e105d2"
+    ],
+    "ggml/src/ggml-cpu/arch/x86/kettle-kq3s-r8k4.h": [
+      null,
+      "554af590e599bc70b94038d2a1c3c9f907587dbe291725af0fd1bc8333ded246"
+    ],
+    "ggml/src/ggml-cpu/arch/x86/kettle-repack.cpp": [
+      null,
+      "a476267257258396c43875e30c2a6622fc547997b7a92e1bd459842fb50ef9b5"
+    ],
+    "ggml/src/ggml-cpu/arch/x86/quants.c": [
+      "f9ea484711512d9e04d30424593c532a9653af2168e54cdbd67bd1d568876cb6",
+      "5ea89e3e63aa4213d701fd71a5a08c6b87764bfeac6e81ae857ae958369e8948"
+    ],
+    "ggml/src/ggml-cpu/arch/x86/repack.cpp": [
+      "af1230aadef2ed607c80fb64d960f539cf552714b2df28ef2ae95f5c6621dd56",
+      "aed1be4a4c0d6b89d5d2e48c1dfb77161c46c7fab72083abec9adc3fb6389aba"
+    ],
+    "ggml/src/ggml-cpu/ggml-cpu.c": [
+      "ea128cabf521f188486c05727c1fc5e2801aa4dbf5b2c6162bb45e87420d9b41",
+      "757ca2b58641a50767d7fd16bddb69e9fb9ee039289908c8e082aa97308e330f"
+    ],
+    "ggml/src/ggml-cpu/ggml-cpu.cpp": [
+      "1c014abae3d5c968acce9acc45c97038f64731db1b4a3a2217edf078d7df395e",
+      "31e8db4a4b27ce97649cbc1e9165656e3406e216867040c0a2aadcb411bfed8a"
+    ],
+    "ggml/src/ggml-cpu/kettle-gate.cpp": [
+      null,
+      "8e23f8169c4a321dfb16436157dfbe345b2b2385990fb7ef56cf8f0b7fd82af5"
+    ],
+    "ggml/src/ggml-cpu/kettle-gate.h": [
+      null,
+      "e47cc355df17b23a0ced5033163d6a954a73f78a0dfa64435b519721e540731b"
+    ],
+    "ggml/src/ggml-cpu/kettle-twostage-head.cpp": [
+      null,
+      "4907e0868a35961bd29b0d68e2c72e011f561542bbe70d72d944b41a2cbac103"
+    ],
+    "ggml/src/ggml-cpu/kettle-twostage-head.h": [
+      null,
+      "36dcab26862a25a3053960837a817726573f4adf604a076ec948b93816604529"
+    ],
+    "ggml/src/ggml-cpu/kettle_sq_pacer.h": [
+      null,
+      "ba4427e9396824ace79b9c17bef71de7b77f39102f61c11be3466fb922ad0306"
+    ],
+    "ggml/src/ggml-cpu/ops.cpp": [
+      "f079c68eadf827e48477024fa7dd730606349a35f6db6bd0a3736b81b3f85ca7",
+      "a2760ce7bd1eab61070ab25df7e0652435ef50aaf025e4622d203f2b3c6f0e01"
+    ],
+    "ggml/src/ggml-cpu/q3k_r4_prototype.hpp": [
+      null,
+      "259da10ba94dfc221f0906e499c7f1595974155019ced8e8e4f8c3b5725152d6"
+    ],
+    "ggml/src/ggml-cpu/quants.c": [
+      "81089f7cb6d4dc0ef84f65e590da0065074a69545a4c3f0bcc9c52fb9a85c8ef",
+      "6258a10ca00c2f4afb9b53da2ae8f17c7f52e9d3f7d79f88d9970201c92fbad4"
+    ],
+    "ggml/src/ggml-cpu/quants.h": [
+      "4fef37606456eafea46d0fde8aa79d4ed38b0619316e9b61c0fa1eef87a935c5",
+      "9371bac3e00eb7ab9bef71cbbe3dfc3dc6db15ec641cec62b8ef95c027a86d02"
+    ],
+    "ggml/src/ggml-cpu/repack.cpp": [
+      "7eab913f56d2aee7b424c7c47cf0d9eebf8f25b4866429b1e8f3ff4c7ca8f503",
+      "c1bf91cceb789056de0df0f4fa673929667a71b9f1a67d01a2dc29588dc32e7e"
+    ],
+    "ggml/src/ggml-cpu/repack.h": [
+      "d392cb13586c8c9177f6a0f75a75936882d09b9a70e6d989cedb3dd79f3c752a",
+      "975e3f2b25b4a67db2a046898bedf521c95b47328d2dcb343f56812c81ac8d1b"
+    ],
+    "ggml/src/ggml-quants.c": [
+      "dcaf2b907467d7a156b6bd4404cfff2a81a7ad1b59ce00cead1aaa7673a6715d",
+      "5ff125c39babc2aa68277fdb680ac0603881d59bc674a8e7c4972196a7a42217"
+    ],
+    "ggml/src/ggml-quants.h": [
+      "6cff1dde8ca75dfae9718b4ca577eb835a9e9df41b0f9ac3b6bb7333445eb037",
+      "32cde479064bd741443e96057916fda2f0f597ea5439130ff2c5572d6581e100"
+    ],
+    "ggml/src/ggml.c": [
+      "78715d37fce007cef2e0a031ea2341e9488da13be3e91334907e50e720efaa6e",
+      "30f23dd151b8fc3bb8721a14de588f3e54cf9c31e8df1c7f04cbb248e44f6a19"
+    ],
+    "include/llama.h": [
+      "159cbe46419de02dfaafe02d65c22664a25dddfd3653148e7b9886b5ee70e457",
+      "7017ed311a007f26503bcd0f7b8706058179ccb3126ef31bfd347f40dfffae93"
+    ],
+    "src/llama-context.cpp": [
+      "71b6d7a1821103118529cdd42fa8a2d7a1ca9eefaaf5c2a4af9025ba682bf730",
+      "9b26eb7a9119963b51ff639f91de54092a5afad5c74808079e9e4cf8069df683"
+    ],
+    "src/llama-ext.h": [
+      "a15c6e847353e94867c0e65157de170ad8008a0efb66ec985e16e203a671c828",
+      "3aff6a5afbc248d53598178f9416c3324174b41336bcb2f00a773992b31a41ed"
+    ],
+    "src/llama-graph.cpp": [
+      "bd541377d0deddcbf63cae8e2420c445069c8d96d882cd2245a9588cad22a264",
+      "d5967f78aae3d6022f59d5b721f042a48151c30112218cd0d663c92a86beb0f5"
+    ],
+    "src/llama-mmap.cpp": [
+      "681e6065c7d291536a22b257f2c0c128eed4c06c3c522937e36e473f1c39ea9b",
+      "55d81e0b5ff635fc61d457d1585f2fb6344b644786f8e783cbd346d04caff63b"
+    ],
+    "src/llama-model-loader.cpp": [
+      "e81ae83ec14a43212d7c87d43887b5b99b9e832f1f11a73fb4c4ae4764c98d09",
+      "a06ce0df1f47d9f4f3f615ccc54096801253c492564172ed4f683c0e89715893"
+    ],
+    "src/llama-quant.cpp": [
+      "6a55aad895cf1a64d70af6ef1701bc8690e343957ca6862945195f40557019de",
+      "b56cf29a3804b9268bc8d4160dd9c30933df6b2fc17549152430f8d54649b010"
+    ],
+    "tests/CMakeLists.txt": [
+      "34ffce357a7e72cbae1bd4c735b2cc68eee7b956a44d7cdb66707a9136a130e5",
+      "05a2261a372fb1781c9c6bc21caeb69ee2d2bb15c9bd6f74e27f2fe1c90a4d82"
+    ],
+    "tests/test-backend-ops/common.cpp": [
+      "82ac0cb9b7eb912e8c3661ddaf1a2588e050765381b47039146f0ddc6701a44b",
+      "440b413577987314091a3055aff100ca22a8eca3ca949d7dc833698260364971"
+    ],
+    "tests/test-backend-ops/common.h": [
+      "a835df989f9be21a6ea69c20b1b7cd9d0ad194d92e5ce8d74e5a371ac9ddf9fc",
+      "20324e992a8583b0179d8343739e6d903bd86722c88726c51193405efcbec255"
+    ],
+    "tests/test-backend-ops/gemm.cpp": [
+      "1abd99a032b915577fb322c228ebe020e0e594e37e0c27553933aa17c71f0122",
+      "de84ce78e3cadd63cedff1584ccec064c7682da568ea2371f366ef259103d8a9"
+    ],
+    "tests/test-kettle-repack.cpp": [
+      null,
+      "8585192560ddcd4952d284a8924c74b0985645db0930684ecf218bf65cb32791"
+    ],
+    "tests/test-quantize-fns.cpp": [
+      "0bdd78107273e97a95ad0010765f9864c2a17c735e61c2e5125988a4c4a25557",
+      "d57f002fa7f7dbe331ee0974b739f15921d289319ef2dc30d02ee74c24fdc506"
+    ],
+    "tools/quantize/quantize.cpp": [
+      "1180f6fc425384314c80a9fdd4fdd0fd4b446d9ecdc491b0977dc4c8ffddfb6b",
+      "c3a0ba06511e90e2818f9cb34ee5817bdc3a3faf9a6ca9cbd63c6233a6ed07de"
+    ],
+    "tools/server/CMakeLists.txt": [
+      "03afc7eee58e4ccd9eaf4c55a8dd9fcaaca50f5a89edfb6a67395df0449dac7e",
+      "390acca228c44eb6c1d9e367a2b53a9c642a6b09884d7656624e9889f4d734e7"
+    ],
+    "tools/server/server-context.cpp": [
+      "8b53a346401a0407ea9ff8943d052cd3844d2fca2c25c199f59b192b2f2b4da6",
+      "6d3de9a7c0158789a8a99f5c0c0f8c0ebcd1b156411272c67fd39a38353d9c09"
+    ],
+    "tools/server/server-slot-sched.cpp": [
+      "e38872ebbea864dc9b84dbcccd940fb6e7f32a81e7d925a10ffbe7d27865dcf3",
+      "c0217509c1d39a33c00ad4f5b520dab216c19418e95c0d763e65b1d0a5ffb6bc"
+    ],
+    "tools/server/slot-fingerprint.cpp": [
+      null,
+      "229ac496b155091670aedb7ba1b7c690d3a5daa4374df8b75c0defea0fe8dad0"
+    ],
+    "tools/server/slot-fingerprint.h": [
+      null,
+      "d526f6bee0d22204f77ec37a8f038cf838eb3413b6017e3f05f69cf849e64b86"
+    ]
+  }
+}
